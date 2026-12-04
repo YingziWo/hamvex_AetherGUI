@@ -165,21 +165,24 @@ try {
         Copy-Item -LiteralPath $library -Destination (Join-Path $root "native-inputs/android/verified-jni/$($target.Abi)/libhev-socks5-tunnel.so") -Force
         Write-Host "Built HEV JNI bridge for $($target.Abi)"
     }
-    # 自动更新清单哈希并在 CI 日志中输出，方便网页端直接复制替换
+    # 自动更新清单哈希（精准匹配 Key-Value 结构与 bytes/sha256 字段，无 BOM 写入）
     $jniManifestPath = Join-Path $root "native-inputs/android/verified-native-inputs.json"
     $topManifestPath = Join-Path $root "native-inputs/android/NATIVE_INPUTS.json"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
     $jniJson = Get-Content -LiteralPath $jniManifestPath -Raw | ConvertFrom-Json
-    foreach ($entry in $jniJson.files) {
-        $f = Join-Path $root "native-inputs/android/verified-jni/$($entry.abi)/$($entry.name)"
-        $entry.size = (Get-Item -LiteralPath $f).Length
-        $entry.sha256 = Get-Sha256 $f
+    foreach ($prop in $jniJson.PSObject.Properties) {
+        $f = Join-Path $root "native-inputs/android/verified-jni/$($prop.Name)"
+        if (Test-Path -LiteralPath $f -PathType Leaf) {
+            $prop.Value.bytes = (Get-Item -LiteralPath $f).Length
+            $prop.Value.sha256 = Get-Sha256 $f
+        }
     }
-    $jniJson | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $jniManifestPath -Encoding UTF8
+    [System.IO.File]::WriteAllText($jniManifestPath, ($jniJson | ConvertTo-Json -Depth 10), $utf8NoBom)
 
     $topJson = Get-Content -LiteralPath $topManifestPath -Raw | ConvertFrom-Json
     $topJson.nativeManifestSHA256 = Get-Sha256 $jniManifestPath
-    $topJson | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $topManifestPath -Encoding UTF8
+    [System.IO.File]::WriteAllText($topManifestPath, ($topJson | ConvertTo-Json -Depth 10), $utf8NoBom)
 
     $newTopSha256 = Get-Sha256 $topManifestPath
     Write-Host "=== 1. NEW verified-native-inputs.json ==="
@@ -188,6 +191,7 @@ try {
     Get-Content -LiteralPath $topManifestPath -Raw | Write-Host
     Write-Host "=== 3. NEW verified-native.gradle TOP HASH ==="
     Write-Host $newTopSha256
+
 
 }
 finally {
