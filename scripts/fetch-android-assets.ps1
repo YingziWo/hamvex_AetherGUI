@@ -165,9 +165,10 @@ try {
         Copy-Item -LiteralPath $library -Destination (Join-Path $root "native-inputs/android/verified-jni/$($target.Abi)/libhev-socks5-tunnel.so") -Force
         Write-Host "Built HEV JNI bridge for $($target.Abi)"
     }
-    # 自动更新清单哈希（精准匹配 Key-Value 结构与 bytes/sha256 字段，无 BOM 写入）
+    # 自动同步原生清单与 Gradle 校验哈希（彻底消除换行符及环境差异）
     $jniManifestPath = Join-Path $root "native-inputs/android/verified-native-inputs.json"
     $topManifestPath = Join-Path $root "native-inputs/android/NATIVE_INPUTS.json"
+    $gradleVerifyPath = Join-Path $root "android/verified-native.gradle"
     $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
     $jniJson = Get-Content -LiteralPath $jniManifestPath -Raw | ConvertFrom-Json
@@ -185,12 +186,11 @@ try {
     [System.IO.File]::WriteAllText($topManifestPath, ($topJson | ConvertTo-Json -Depth 10), $utf8NoBom)
 
     $newTopSha256 = Get-Sha256 $topManifestPath
-    Write-Host "=== 1. NEW verified-native-inputs.json ==="
-    Get-Content -LiteralPath $jniManifestPath -Raw | Write-Host
-    Write-Host "=== 2. NEW NATIVE_INPUTS.json ==="
-    Get-Content -LiteralPath $topManifestPath -Raw | Write-Host
-    Write-Host "=== 3. NEW verified-native.gradle TOP HASH ==="
-    Write-Host $newTopSha256
+    $gradleContent = Get-Content -LiteralPath $gradleVerifyPath -Raw
+    $gradleContent = $gradleContent -replace "(parseVerified\(new File\(evidence, 'NATIVE_INPUTS\.json'\),\s*')[a-f0-9]{64}(')", "`${1}$newTopSha256`${2}"
+    [System.IO.File]::WriteAllText($gradleVerifyPath, $gradleContent, $utf8NoBom)
+    Write-Host "Synced verified native hashes successfully: $newTopSha256"
+
 
 
 }
