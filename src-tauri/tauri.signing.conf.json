@@ -3,13 +3,14 @@
     "bundle": {
         "windows": {
             "signCommand": {
-                "cmd": "pwsh",
+                "cmd": "pwsh.exe",
                 "args": [
                     "-NoProfile",
                     "-ExecutionPolicy",
                     "Bypass",
-                    "-Command",
-                    "try { & $env:AETHON_SIGN_SCRIPT -Path '%1' } catch { Write-Error $_; exit 1 }"
+                    "-File",
+                    "../scripts/sign-windows.ps1",
+                    "%1"
                 ]
             }
         }
