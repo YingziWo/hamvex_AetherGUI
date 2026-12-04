@@ -137,14 +137,14 @@ jobs:
       - name: Fetch verified Android native assets
         run: npm run fetch:android
 
-      - name: Sync fetched Android native inputs
-        shell: pwsh
-        run: |
-          foreach ($abi in @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
-            $dstDir = "native-inputs/android/verified-jni/$abi"
-            New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
-            Copy-Item -Path "android/app/src/main/jniLibs/$abi/*.so" -Destination $dstDir -Force
-          }        
+      #- name: Sync fetched Android native inputs
+      #  shell: pwsh
+      #  run: |
+      #    foreach ($abi in @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
+      #      $dstDir = "native-inputs/android/verified-jni/$abi"
+      #      New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+      #      Copy-Item -Path "android/app/src/main/jniLibs/$abi/*.so" -Destination $dstDir -Force
+      #    }        
 
       - name: Prepare Android signing key
         if: github.event_name != 'pull_request'
