@@ -41,8 +41,11 @@ try {
     $sha256.Dispose()
   }
   if ($actual -ne $expected) { throw "Aether core checksum mismatch. Expected $expected, got $actual." }
+  #$expanded = Join-Path $temp "expanded"    #使用了老版本的powershell 去掉两句换下面三句
+  #Expand-Archive -LiteralPath $archive -DestinationPath $expanded
   $expanded = Join-Path $temp "expanded"
-  Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+  New-Item -ItemType Directory -Force -Path $expanded | Out-Null
+  tar -xf $archive -C $expanded
   $binary = Get-ChildItem -LiteralPath $expanded -Recurse -Filter "aether.exe" | Select-Object -First 1
   if (-not $binary) { throw "aether.exe was not found in the verified upstream archive." }
 
