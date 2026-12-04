@@ -188,7 +188,21 @@ jobs:
       - name: Stage release files
         shell: pwsh
         env:
-          AETHON_SIGN_SCRIPT: scripts/sign-windows.ps1
+          # Pinned into the binary so the in-app updater refuses any installer that is not
+          # signed by this publisher. Empty on an unsigned build, where the updater still
+          # requires a valid trusted signature but does not require a specific signer.
+          AETHON_UPDATE_PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER_NAME }}
+          AETHON_SIGN_SCRIPT: ${{ github.workspace }}/scripts/sign-windows.ps1
+          AETHON_SIGN_METHOD: ${{ secrets.AETHON_SIGN_METHOD }}
+          AETHON_SIGN_TIMESTAMP_URL: ${{ secrets.AETHON_SIGN_TIMESTAMP_URL }}
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AETHON_SIGN_ENDPOINT: ${{ secrets.AETHON_SIGN_ENDPOINT }}
+          AETHON_SIGN_ACCOUNT: ${{ secrets.AETHON_SIGN_ACCOUNT }}
+          AETHON_SIGN_CERT_PROFILE: ${{ secrets.AETHON_SIGN_CERT_PROFILE }}
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           New-Item -ItemType Directory -Force portable | Out-Null
