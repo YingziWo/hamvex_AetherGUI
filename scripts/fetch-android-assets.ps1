@@ -157,13 +157,15 @@ try {
     & $ndkBuild "NDK_PROJECT_PATH=$hevSource" "APP_BUILD_SCRIPT=$(Join-Path $hevSource 'Android.mk')" "NDK_APPLICATION_MK=$(Join-Path $hevSource 'Application.mk')" 'APP_ABI=armeabi-v7a arm64-v8a x86_64' 'APP_CFLAGS=-O3 -DPKGNAME=hev/htproxy' "NDK_LIBS_OUT=$libsOut" "NDK_OUT=$objOut" -j 4
     if ($LASTEXITCODE -ne 0) { throw "HEV JNI build failed." }
 
+
     foreach ($target in $targets) {
         $library = Join-Path $libsOut "$($target.Abi)/libhev-socks5-tunnel.so"
         if (-not (Test-Path -LiteralPath $library -PathType Leaf)) { throw "HEV JNI library is missing for $($target.Abi)." }
         Copy-Item -LiteralPath $library -Destination (Join-Path $destination "$($target.Abi)/libhev-socks5-tunnel.so") -Force
-        Copy-Item -LiteralPath $library -Destination (Join-Path $root "native-inputs/android/
+        Copy-Item -LiteralPath $library -Destination (Join-Path $root "native-inputs/android/verified-jni/$($target.Abi)/libhev-socks5-tunnel.so") -Force
         Write-Host "Built HEV JNI bridge for $($target.Abi)"
     }
+
 }
 finally {
     if (Test-Path -LiteralPath $temp) {
