@@ -9,7 +9,9 @@ $ndkVersion = "27.2.12479018"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $destination = Join-Path $root "android/app/src/main/jniLibs"
 $nativeBase = if ($env:PUBLIC) { Join-Path $env:PUBLIC "FirsthamAetherGuiNative" } else { Join-Path ([System.IO.Path]::GetTempPath()) "FirsthamAetherGuiNative" }
-$temp = Join-Path $nativeBase ([guid]::NewGuid().ToString("N"))
+#$temp = Join-Path $nativeBase ([guid]::NewGuid().ToString("N"))
+$temp = Join-Path $nativeBase "build-fixed"
+if (Test-Path $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
 $targets = @(
     @{ Abi = "armeabi-v7a"; Archive = "aether-android-armv7.tar.gz" },
     @{ Abi = "arm64-v8a"; Archive = "aether-android-arm64.tar.gz" },
