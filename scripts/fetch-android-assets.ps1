@@ -161,6 +161,7 @@ try {
         $library = Join-Path $libsOut "$($target.Abi)/libhev-socks5-tunnel.so"
         if (-not (Test-Path -LiteralPath $library -PathType Leaf)) { throw "HEV JNI library is missing for $($target.Abi)." }
         Copy-Item -LiteralPath $library -Destination (Join-Path $destination "$($target.Abi)/libhev-socks5-tunnel.so") -Force
+        Copy-Item -LiteralPath $library -Destination (Join-Path $root "native-inputs/android/
         Write-Host "Built HEV JNI bridge for $($target.Abi)"
     }
 }
