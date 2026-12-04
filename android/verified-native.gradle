@@ -18,7 +18,7 @@ def parseVerified = { File path, String expected ->
     new groovy.json.JsonSlurper().parse(path)
 }
 def approved = parseVerified(new File(evidence, 'NATIVE_INPUTS.json'),
-    'c8d91f3f1fd2691933675dcdeb11111f26cdb0612c02e7c2e10410e1ac44853a')
+    'c78fb8c398a9c033e8c8b01f9a1a2c8b2db1f08785b759e2d366e271e43e6972')
 if (approved.coreSourceCommit != '6175b67df370ab856bcee07fe85b524031903956' ||
     approved.hevSourceCommit != '0a05221275a51a884d93328c55fc2fbc9e9b6974' ||
     approved.selectedHevBuild != 'a') throw new GradleException('Unexpected approved native source')
