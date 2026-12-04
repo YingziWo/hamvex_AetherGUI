@@ -95,6 +95,16 @@ jobs:
             Write-Host '::warning::No Windows code-signing credentials are configured. This build will be UNSIGNED and cannot be published as a release.'
           }
 
+      - name: Trust self-signed certificate on runner
+        if: secrets.WINDOWS_CERT_PUBLIC_BASE64 != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PUBLIC_BASE64: ${{ secrets.WINDOWS_CERT_PUBLIC_BASE64 }}
+        run: |
+          $cerPath = "$env:TEMP\windows_codesign.cer"
+          [IO.File]::WriteAllBytes($cerPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PUBLIC_BASE64))
+          Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\Root          
+
       - name: Build application and installers
         shell: pwsh
         env:
