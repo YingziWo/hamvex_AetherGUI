@@ -187,6 +187,8 @@ jobs:
 
       - name: Stage release files
         shell: pwsh
+        env:
+          AETHON_SIGN_SCRIPT: scripts/sign-windows.ps1
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           New-Item -ItemType Directory -Force portable | Out-Null
