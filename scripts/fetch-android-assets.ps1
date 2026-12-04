@@ -128,6 +128,14 @@ try {
         if ($placed -ne $expectedBinary.ToLowerInvariant()) {
             throw "libaether.so for $($target.Abi) does not match its pin after copying. Expected $expectedBinary, got $placed."
         }
+        $jniOut = Join-Path $root "native-inputs/android/verified-jni/$($target.Abi)"
+        $hlpOut = Join-Path $root "native-inputs/android/verified-helpers/$($target.Abi)"
+        New-Item -ItemType Directory -Force $jniOut, $hlpOut | Out-Null
+        Copy-Item -LiteralPath $installed -Destination (Join-Path $jniOut "libaether.so") -Force
+        foreach ($bin in @("lyrebird", "psiphon-tunnel-core")) {
+            $found = Get-ChildItem -LiteralPath $expanded -Recurse -File -Filter $bin | Select-Object -First 1
+            Copy-Item -LiteralPath $found.FullName -Destination (Join-Path $hlpOut $bin) -Force
+        }
         Write-Host "Prepared verified Aether core for $($target.Abi) ($extracted)"
     }
 
