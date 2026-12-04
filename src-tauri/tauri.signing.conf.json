@@ -1,16 +1,15 @@
 {
-    "$schema": "https://schema.tauri.app/config/2",
+    "$schema": "https://tauri.app",
     "bundle": {
         "windows": {
             "signCommand": {
                 "cmd": "pwsh",
                 "args": [
                     "-NoProfile",
-                    "-NonInteractive",
                     "-ExecutionPolicy",
                     "Bypass",
                     "-Command",
-                    "& $env:AETHON_SIGN_SCRIPT -Path '%1'"
+                    "try { & $env:AETHON_SIGN_SCRIPT -Path '%1' } catch { Write-Error $_; exit 1 }"
                 ]
             }
         }
