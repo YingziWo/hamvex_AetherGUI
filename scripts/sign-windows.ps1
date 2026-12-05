@@ -6,11 +6,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# 【最优先拦截】跳过所有第三方核心组件，保持其原始 SHA-256 与上游 pins 校验一致
+# 【最优先拦截】跳过所有第三方核心组件，放行主程序 aether-gui.exe
 $filteredPaths = @()
 foreach ($p in $Path) {
   $leaf = Split-Path -Leaf $p
-  if ($p -imatch '[\\/]binaries[\\/]' -or $leaf -imatch '^(aether|xray|wintun|psiphon-tunnel-core|lyrebird)') {
+  if ($p -imatch '[\\/]binaries[\\/]' -or $leaf -imatch '^(aether(-x86_64|\.exe)|xray|wintun|psiphon-tunnel-core|lyrebird)') {
     Write-Host "Skipping third-party core binary to preserve SHA-256 integrity: $p"
     continue
   }
@@ -18,6 +18,7 @@ foreach ($p in $Path) {
 }
 if ($filteredPaths.Count -eq 0) { exit 0 }
 $Path = $filteredPaths
+
 
 function Find-SignTool {
   if ($env:AETHON_SIGNTOOL) {
