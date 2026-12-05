@@ -228,7 +228,7 @@ jobs:
           Copy-Item src-tauri/binaries/xray-x86_64-pc-windows-msvc.exe portable/xray.exe
           Copy-Item src-tauri/binaries/wintun.dll portable/wintun.dll
           Copy-Item LICENSE,NOTICE.md,TRADEMARK.md,third-party/xray-LICENSE.txt,third-party/wintun-LICENSE.txt portable/
-          if ('${{ steps.signing.outputs.available }}' -eq 'true') {
+          if ('${{ steps.signing.outputs.available }}' -eq 'true' -and -not [string]::IsNullOrWhiteSpace($env:AETHON_SIGN_SCRIPT) -and (Test-Path -LiteralPath $env:AETHON_SIGN_SCRIPT)) {
             & powershell -NoProfile -ExecutionPolicy Bypass -File $env:AETHON_SIGN_SCRIPT `
               "release/Aethon-VPN-v${version}-Windows-x64-Installer.exe" `
               "release/Aethon-VPN-v${version}-Windows-x64.msi" `
