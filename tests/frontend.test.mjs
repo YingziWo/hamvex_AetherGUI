@@ -519,7 +519,7 @@ test('About: version, core version, links, Telegram; no development diagnostics'
   const about = html.slice(aboutStart, aboutEnd);
   assert.ok(!about.includes('id="diag'));
   // No duplicate version labels.
-  assert.equal((about.match(/v2\.2\.0/g) || []).length, 1);
+  assert.equal((about.match(/v2\.2\.1/g) || []).length, 1);
 });
 
 test('Windows VPN lifecycle retains elevation, recovery, TUN readiness, and clean shutdown', async () => {
