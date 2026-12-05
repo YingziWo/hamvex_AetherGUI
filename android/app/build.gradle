@@ -47,8 +47,8 @@ android {
         applicationId 'io.github.hamvex.aethergui'
         minSdk 26
         targetSdk 35
-        versionCode 29
-        versionName '2.2.0'
+        versionCode 30
+        versionName '2.2.1'
         buildConfigField 'String', 'AETHER_VERSION', '"' + corePins.version + '"'
         buildConfigField 'String', 'AETHER_ARM64_SHA256', '"' + corePins.binary['aether-android-arm64.tar.gz'] + '"'
         buildConfigField 'String', 'AETHER_ARMV7_SHA256', '"' + corePins.binary['aether-android-armv7.tar.gz'] + '"'
@@ -68,8 +68,8 @@ android {
 
     buildTypes {
         debug {
-            if (codexBuild) throw new GradleException('Codex development suffixes are not valid for the canonical v2.2.0 project')
-            if (developmentBuild) throw new GradleException('Development build suffixes are not valid for the canonical v2.2.0 project')
+            if (codexBuild) throw new GradleException('Codex development suffixes are not valid for the canonical v2.2.1 project')
+            if (developmentBuild) throw new GradleException('Development build suffixes are not valid for the canonical v2.2.1 project')
         }
         release {
             if (releaseRequested && !releaseSigningAvailable) throw new GradleException('Release signing credentials are required. Unsigned release APKs are not allowed.')
