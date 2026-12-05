@@ -232,7 +232,8 @@ jobs:
             & powershell -NoProfile -ExecutionPolicy Bypass -File $env:AETHON_SIGN_SCRIPT `
               "release/Aethon-VPN-v${version}-Windows-x64-Installer.exe" `
               "release/Aethon-VPN-v${version}-Windows-x64.msi" `
-              "portable/Aethon.exe"
+              "portable/Aethon.exe" `
+              "src-tauri/target/release/aether-gui.exe"
             if ($LASTEXITCODE -ne 0) { throw 'Signing finalized Windows artifacts failed.' }
           }
           Compress-Archive -Path portable/* -DestinationPath "release/Aethon-VPN-v${version}-Windows-x64-portable.zip" -Force
