@@ -69,7 +69,7 @@ android {
     buildTypes {
         debug {
             if (codexBuild) throw new GradleException('Codex development suffixes are not valid for the canonical v2.2.1 project')
-            if (developmentBuild) throw new GradleException('Development build suffixes are not valid for the canonical v2.2.2 project')
+            if (developmentBuild) throw new GradleException('Development build suffixes are not valid for the canonical v2.2.1 project')
         }
         release {
             if (releaseRequested && !releaseSigningAvailable) throw new GradleException('Release signing credentials are required. Unsigned release APKs are not allowed.')
