@@ -53,6 +53,11 @@ try {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Nothing to sign at $file." }
     $resolved = (Resolve-Path -LiteralPath $file).Path
 
+    # 【新增】跳过第三方核心与依赖组件，保持其原始 SHA-256 与上游 pins 校验一致
+    if ($leafName -match '^(aether|xray|wintun|psiphon-tunnel-core|lyrebird).*\.exe$' -or $leafName -eq 'wintun.dll') {
+      Write-Host "Skipping third-party core binary to preserve SHA-256 integrity: $leafName"
+      continue
+    }    
     # 1. 先尝试带时间戳签名；若 DigiCert 临时波动则自动回退到无时间戳 PFX 签名
     $signWithTs = @("sign", "/fd", "sha256", "/td", "sha256", "/tr", $timestamp, "/f", $pfx, "/p", $env:WINDOWS_CERT_PASSWORD, $resolved)
     $out = & $signtool @signWithTs 2>&1
