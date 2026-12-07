@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { translations } from '../src/i18n.js';
@@ -230,17 +230,21 @@ test('EN/FA translations complete, RTL, no mojibake, no English fallback inside 
   const [html, css, i18n] = await Promise.all([read('../src/index.html'), read('../src/styles.css'), read('../src/i18n.js')]);
   const keys = [...html.matchAll(/data-i18n(?:-placeholder)?="([^"]+)"/g)].map(match => match[1]);
   assert.ok(keys.length > 60);
-  for (const language of ['en', 'fa']) for (const key of new Set(keys)) assert.ok(translations[language][key], `Missing ${language} translation: ${key}`);
-  assert.deepEqual(Object.keys(translations), ['en', 'fa']);
-  // Key parity both ways.
-  for (const key of Object.keys(translations.en)) assert.ok(translations.fa[key] !== undefined, `fa missing ${key}`);
-  for (const key of Object.keys(translations.fa)) assert.ok(translations.en[key] !== undefined, `en missing ${key}`);
+  const allLangs = ['en', 'es', 'fa', 'ru', 'zh-CN', 'zh-TW'];
+  for (const language of allLangs) for (const key of new Set(keys)) assert.ok(translations[language][key], `Missing ${language} translation: ${key}`);
+  assert.deepEqual(Object.keys(translations), allLangs);
+  // Key parity across all languages.
+  for (const lang of allLangs.filter(l => l !== 'en')) {
+    for (const key of Object.keys(translations.en)) assert.ok(translations[lang][key] !== undefined, `${lang} missing ${key}`);
+    for (const key of Object.keys(translations[lang])) assert.ok(translations.en[key] !== undefined, `en missing ${key} (from ${lang})`);
+  }
   // No mojibake (UTF-8-as-Latin1 artifacts) in Persian values.
   for (const [key, value] of Object.entries(translations.fa)) {
     assert.doesNotMatch(value, /[ØÙÛ]/, `mojibake in fa ${key}`);
   }
-  // RTL switching.
-  assert.match(i18n, /document\.documentElement\.dir=language==='fa'\?'rtl':'ltr'/);
+  // RTL switching (allows optional spaces around = and ? :).
+  assert.match(i18n, /document\.documentElement\.dir\s*=\s*language\s*===\s*'fa'\s*\?\s*'rtl'\s*:\s*'ltr'/);
+  
   assert.match(css, /\[dir=rtl\]/);
   // No fallback English strings inside Persian (product/protocol names excepted).
   const allowedEnglish = /^(MASQUE|WireGuard|gool|MIM|HTTP|SOCKS5|VPN|Aethon|Aether|Psiphon|Tor|ECH|Base64|WARP|MTU|IPv6|DNS|TLS|DPI|QUIC|TCP|ipsum)/;
@@ -931,8 +935,9 @@ test('dev.032: gool topology is a real user-selectable setting end-to-end (UI, s
   // i18n: labels + help in BOTH languages (no dead UI).
   for (const key of ['config.goolMode', 'config.goolModeMasque', 'config.goolModeClassic', 'help.goolMode', 'help.goolMode.body']) {
     assert.ok(i18n.includes(`'${key}'`), `EN key present: ${key}`);
-    assert.equal((i18n.match(new RegExp(`'${key}':`, 'g')) || []).length, 2, `${key} in EN and FA`);
+    assert.equal((i18n.match(new RegExp(`'${key}':`, 'g')) || []).length, 6, `${key} in all 6 languages`);
   }
+ 
   assert.match(html, /data-i18n="help.goolMode"/);
   // WiW help text tells the v2.3.0 truth: endpoints select the classic topology.
   assert.match(i18n, /selects the classic gool topology/);
