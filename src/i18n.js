@@ -309,9 +309,554 @@ const fa = {
   'toast.backupSaved': 'پیکربندی برون‌بری شد', 'toast.backupLoaded': 'پیکربندی بازیابی شد', 'toast.backupInvalid': 'فایل پشتیبان معتبر نیست',
 };
 
-export const translations = { en, fa };
+const zhCN = {
+  'brand.subtitle': '私人网络',
+  'nav.home': '主页', 'nav.configurations': '配置', 'nav.more': '更多设置',
+  'nav.settings': '设置', 'nav.diagnostics': '诊断', 'nav.about': '关于',
+
+  'actions.connect': '连接', 'actions.disconnect': '断开连接', 'actions.reset': '恢复默认设置',
+  'actions.apply': '应用', 'actions.selectAll': '全选', 'actions.clearAll': '清空',
+  'actions.cancel': '取消', 'actions.confirmReset': '重置',
+
+  'status.disconnected': 'Aethon 已就绪', 'status.connected': 'Aethon 已连接',
+  'status.connecting': '正在连接…', 'status.disconnecting': '正在断开…',
+  'status.scanning': '正在扫描…', 'status.reconnecting': '正在重连…',
+  'status.error': '连接错误',
+  'connection.ready': '', 'connection.connected': '', 'connection.connecting': '正在准备安全路由。',
+  'connection.disconnecting': '正在恢复网络。', 'connection.reconnecting': '正在恢复安全路由。',
+  'connection.error': 'Aethon 需要您的关注。',
+
+  'traffic.upload': '上传', 'traffic.download': '下载', 'traffic.ping': '延迟',
+  'traffic.time': '时长', 'traffic.location': '位置',
+  'traffic.locationUnavailable': '位置不可用', 'traffic.locationDetecting': '正在检测…',
+
+  'location.auto': '自动', 'location.autoFull': '自动选择',
+  'location.manual': '手动',
+
+  'config.mode': '连接模式', 'config.vpn': '设备 VPN', 'config.proxy': 'SOCKS5 代理',
+  'config.protocol': '协议',
+  'config.transport': 'MASQUE 连接方式', 'config.transportH3': 'HTTP/3 (QUIC)', 'config.transportH2': 'HTTP/2 (TCP)',
+  'config.goolMode': 'gool 拓扑结构', 'config.goolModeMasque': 'MASQUE 承载', 'config.goolModeClassic': '经典模式 (WARP-in-WARP)',
+  'config.scan': '扫描模式',
+  'config.psiphonTransport': 'Psiphon 传输方式', 'config.psiphonTransportAuto': '自动', 'config.psiphonTransportDirect': '直连',
+  'config.psiphonLocation': 'Psiphon 地区', 'config.psiphonAuto': '自动选择',
+  'config.endpoint': '自定义端点',
+  'config.reconnect': '自动重连', 'config.reconnectHelp': '临时故障后自动恢复连接',
+  'config.lan': '允许局域网连接', 'config.lanHelp': '允许受信任的局域网设备使用 Aethon',
+  'config.dns': '私有 DNS 路由', 'config.dnsHelp': '通过 Aethon 路由 DNS 请求',
+  'config.kill': '故障阻断 (Kill Switch)', 'config.killHelp': '连接恢复期间阻断网络流量',
+  'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Aethon 虚拟网卡传输的数据包大小（根据所选协议自动限制上限）',
+  'config.lanDisabled': '局域网共享已禁用', 'config.lanUnavailable': '局域网状态不可用',
+
+  'scan.turbo': '极速', 'scan.balanced': '均衡', 'scan.thorough': '深度',
+  'scan.stealth': '已验证', 'scan.ironclad': '强力穿透',
+
+  'more.performance': '性能', 'more.privacy': '隐私与安全', 'more.network': '网络与路由',
+  'more.proxy': '代理与链式转发', 'more.protocols': '高级协议',
+  'more.organization': '组织 / 零信任 (Zero Trust)', 'more.help': '帮助',
+
+  'config.ech': 'ECH (加密客户端问候)', 'config.echOff': '关闭', 'config.echAuto': '自动', 'config.echCustom': '自定义 (Base64)', 'config.echCustomLabel': 'ECH 配置 (Base64)',
+  'config.h2Fragment': 'TLS ClientHello 分片 (HTTP/2)', 'config.h2FragmentHelp': '拆分 ClientHello 以绕过 h2 协议的 DPI 检测',
+  'config.h2FragmentSize': '分片大小 (字节)', 'config.h2FragmentDelay': '分片延迟 (毫秒)',
+  'config.noDataCheck': '跳过数据验证', 'config.noDataCheckHelp': '禁用端到端连通性探测（速度更快，但可靠性降低）',
+  'config.validateSecs': '验证超时时间 (秒)', 'config.startupSecs': '启动超时期限 (秒)', 'config.reconnectSecs': '重连延迟 (秒)',
+
+  'config.ipv6': 'IPv6 行为', 'config.ipv6Tunnel': '走隧道', 'config.ipv6Block': '阻断',
+  'config.routeSniff': '路由 SNI/Host 嗅探', 'config.routeSniffHelp': '从首包读取服务器名称以匹配路由规则',
+  'config.routeSniffMs': '嗅探超时时间 (毫秒)',
+
+  'config.upstreamProxy': '前置代理', 'config.upstreamProxyHelp': '将 Aether 串联在其他代理之后（不支持 Psiphon 或 Tor 协议）',
+
+  'config.wiwEndpoints': 'WARP-in-WARP 端点 (经典 gool)', 'config.wiwEndpointsHelp': '可选的外层/内层跳点；设置任意一项将自动选用经典 gool 拓扑',
+  'config.mimOuter': 'MIM 外层端点', 'config.mimInner': 'MIM 内层端点',
+  'config.quicV2': 'QUIC v2 协商器', 'config.quicV2Help': '允许核心在 MASQUE 中使用 v2 版本协商发起连接',
+  'config.wgNoProfileRetry': 'WireGuard：禁用配置重试', 'config.wgNoProfileRetryHelp': '扫描失败时不尝试其他混淆配置文件',
+
+  'config.zeroTrust': 'Zero Trust (团队)',
+  'config.team': '团队名称', 'config.accessEmail': '访问邮箱', 'config.accessToken': '访问令牌 (JWT)',
+  'config.gateway': '使用网关代理', 'config.gatewayHelp': '通过组织网关路由 HTTP/HTTPS 流量',
+
+  'help.mode': '连接模式',
+  'help.mode.body': '「设备 VPN」会自动将整个 Windows 系统的流量（浏览器、应用和 DNS）路由至 Aethon。「SOCKS5 代理」则会在本地开放代理端口（HTTP 127.0.0.1:1818，SOCKS5 127.0.0.1:1819），供您手动为特定应用配置。切换模式时，您所选的协议保持不变。',
+  'help.protocol': '协议',
+  'help.protocol.body': '「智能连接」会自动选择连接速度最快的协议。WireGuard、gool 和 MASQUE 为基础传输协议；MIM 则串联两个 MASQUE 跳点。自 Core v2.3.0 起，gool 拥有两种拓扑结构（详见「gool 拓扑结构」）。以「+ Psiphon」或「+ Tor」结尾的选项会在基础隧道之上通过对应的隐私网络转发流量，无需额外开启其他开关。默认：WireGuard + Psiphon。',
+  'help.psiphon': '+ Psiphon',
+  'help.psiphon.body': '流量经由 Psiphon 网络出口访问目标网站，对方站点看到的是 Psiphon 出口 IP 而非底层隧道 IP。主页位置将显示真实的 Psiphon 出口地区。支持与 WireGuard、gool 和 MASQUE 组合使用。',
+  'help.tor': '+ Tor',
+  'help.tor.body': '流量经由 Tor 网络出口转发。主页位置将显示真实的 Tor 出口国家/地区（只读）。支持与 WireGuard、gool 和 MASQUE 组合使用。首次连接时因 Tor 需要下载节点目录，耗时可能会稍长。',
+  'help.masqueMethod': 'MASQUE 连接方式',
+  'help.masqueMethod.body': '选择 MASQUE 的连接方式：HTTP/3 (QUIC) 或 HTTP/2 (TCP)。默认为 HTTP/2；如果当前网络封锁了其中一种，另一种通常仍可正常使用。此设置适用于 MASQUE 和 MIM，切换协议时会自动记住。',
+  'help.goolMode': 'gool 拓扑结构',
+  'help.goolMode.body': 'Aether Core v2.3.0 提供两种 gool 构建方式。「MASQUE 承载」（核心默认）在 MASQUE 隧道内部承载 WireGuard 隧道，从而改变出口地址，需要网络允许扫描 MASQUE 网关。「经典模式 (WARP-in-WARP)」在 WireGuard 内部嵌套另一层 WireGuard 并保持普通 WARP 出口，适用于封锁 MASQUE 扫描的网络。若 MASQUE 承载模式找不到可用网关，单次连接会自动回退至经典模式一次，并在已连接提示中明确显示实际运行的拓扑（绝不会静默替换）。系统优先执行您在此处选择的模式，仅当无法扫描时才回退并记住有效模式。设置 WARP-in-WARP 端点的将始终选用经典模式。',
+  'help.scan': '扫描模式',
+  'help.scan.body': '控制 Aethon 搜索可用端点的深度。「极速」耗时最短；「强力穿透」在重度过滤网络下最为持久；「已验证」（原「隐蔽」模式）仅拨号测试过有响应的边缘节点。默认：均衡。',
+  'help.psiphonTransport': 'Psiphon 传输方式',
+  'help.psiphonTransport.body': '控制 Psiphon 组件在隧道内部连接其网络的方式。「自动」根据网络状况智能选择；「直连」避开域前置中继。默认：自动。',
+  'help.psiphonLocation': 'Psiphon 地区',
+  'help.psiphonLocation.body': '选择使用 + Psiphon 协议时流量的出口国家/地区。「自动选择」交由 Psiphon 自行决定。主页的地区选择器与此设置完全同步。',
+  'help.split': '分应用代理',
+  'help.split.body': '「包含应用」模式仅让选中的应用通过 Aethon 联网；「排除应用」模式则让除所选应用外的所有程序走 Aethon。默认隐藏系统应用，开启「显示系统应用」后可选中，再次隐藏时已选项仍会保留。',
+  'help.mtu': 'VPN MTU',
+  'help.mtu.body': 'Aethon 虚拟网卡的数据包大小。程序会根据所选协议的承载能力自动限制上限；仅在遇到特定网络兼容性问题时才需手动修改。',
+  'help.ech': 'ECH (加密客户端问候)',
+  'help.ech.body': '在 TLS 握手阶段加密服务器名称（SNI）。「自动」在支持时启用；「自定义」可填入 Base64 格式的 ECH 配置。',
+  'help.ipv6': 'IPv6 行为',
+  'help.ipv6.body': '「走隧道」在核心支持时随 IPv4 一同路由 IPv6 流量；「阻断」则禁用 IPv6 以防止流量绕过隧道发生泄漏。',
+  'help.reset': '恢复默认设置',
+  'help.reset.body': '将 Aethon 的连接配置恢复为出厂默认值（WireGuard + Psiphon、自动、自动选择、HTTP/2）。您的语言、外观主题和每日累计连接时长不属于配置项，将会保留。',
+
+  'reset.title': '重置设置？', 'reset.body': '这将把 Aethon 的连接配置恢复为默认值。',
+  'reset.cancel': '取消', 'reset.confirm': '重置',
+
+  'split.title': '分应用代理', 'split.help': '选择哪些应用程序使用 Aethon',
+  'split.include': '包含应用', 'split.exclude': '排除应用',
+  'split.select': '选择应用程序', 'split.search': '搜索应用程序', 'split.add': '添加可执行文件',
+  'split.systemApps': '显示系统应用',
+  'split.missing': '应用程序已缺失',
+
+  'settings.appearance': '外观', 'settings.system': '跟随系统', 'settings.light': '浅色', 'settings.dark': '深色',
+  'settings.language': '语言',
+  'settings.notifications': '通知', 'settings.notificationsHelp': '管理 VPN 与软件更新通知',
+  'settings.manageNotifications': '管理通知',
+  'settings.support': '支持', 'settings.supportHelp': '用于故障排查的连接详情与运行状态',
+  'settings.openDiagnostics': '高级诊断',
+  'settings.orbStyle': '球体样式', 'settings.orbClassic': '经典', 'settings.orbMercury': '灵动水银',
+  'settings.backup': '备份与恢复', 'settings.backupHelp': '导出或恢复您的 Aethon 配置',
+  'settings.export': '导出配置', 'settings.import': '导入配置',
+
+  'updates.automatic': '自动更新', 'updates.automaticHelp': '在后台静默检查更新',
+  'updates.current': '当前版本', 'updates.notChecked': '尚未检查', 'updates.check': '检查更新',
+  'updates.download': '下载', 'updates.install': '安装', 'updates.checking': '正在检查更新',
+  'updates.upToDate': '已是最新版本', 'updates.available': '发现新版本', 'updates.ready': '准备就绪，可安装',
+  'updates.failed': '检查更新失败',
+
+  'about.title': '关于', 'about.original': '原始项目：Aether',
+  'about.originalCredit': '基于 CluvexStudio 开发的原始 Aether 项目。',
+  'about.application': '应用程序：Aethon VPN',
+  'about.applicationCredit': '专为 Aether 开发的 Android/Windows 客户端与界面。',
+  'about.version': '版本', 'about.coreVersion': 'Aether 核心',
+  'about.telegram': 'Telegram 社区',
+
+  'picker.empty': '未找到应用程序', 'picker.added': '已添加可执行文件', 'picker.selected': '项已选',
+  'toast.updated': 'Aethon 已是最新版本', 'toast.telegram': '无法唤起 Telegram，已在浏览器中打开。',
+  'toast.backupSaved': '配置已导出', 'toast.backupLoaded': '配置已导入', 'toast.backupInvalid': '备份文件无效',
+};
+
+const zhTW = {
+  'brand.subtitle': '私人網路',
+  'nav.home': '首頁', 'nav.configurations': '組態設定', 'nav.more': '更多設定',
+  'nav.settings': '設定', 'nav.diagnostics': '診斷', 'nav.about': '關於',
+
+  'actions.connect': '連線', 'actions.disconnect': '中斷連線', 'actions.reset': '重設為預設值',
+  'actions.apply': '套用', 'actions.selectAll': '全選', 'actions.clearAll': '全部清除',
+  'actions.cancel': '取消', 'actions.confirmReset': '重設',
+
+  'status.disconnected': 'Aethon 已就緒', 'status.connected': 'Aethon 已連線',
+  'status.connecting': '正在連線…', 'status.disconnecting': '正在中斷連線…',
+  'status.scanning': '正在掃描…', 'status.reconnecting': '正在重新連線…',
+  'status.error': '連線錯誤',
+  'connection.ready': '', 'connection.connected': '', 'connection.connecting': '正在準備安全路由。',
+  'connection.disconnecting': '正在恢復網路。', 'connection.reconnecting': '正在恢復安全路由。',
+  'connection.error': 'Aethon 需要您的注意。',
+
+  'traffic.upload': '上傳', 'traffic.download': '下載', 'traffic.ping': '延遲',
+  'traffic.time': '時間', 'traffic.location': '位置',
+  'traffic.locationUnavailable': '位置無法使用', 'traffic.locationDetecting': '正在偵測…',
+
+  'location.auto': '自動', 'location.autoFull': '自動選擇',
+  'location.manual': '手動',
+
+  'config.mode': '連線模式', 'config.vpn': '裝置 VPN', 'config.proxy': 'SOCKS5 代理',
+  'config.protocol': '通訊協定',
+  'config.transport': 'MASQUE 連線方式', 'config.transportH3': 'HTTP/3 (QUIC)', 'config.transportH2': 'HTTP/2 (TCP)',
+  'config.goolMode': 'gool 拓撲結構', 'config.goolModeMasque': 'MASQUE 承載', 'config.goolModeClassic': '經典模式 (WARP-in-WARP)',
+  'config.scan': '掃描模式',
+  'config.psiphonTransport': 'Psiphon 傳輸方式', 'config.psiphonTransportAuto': '自動', 'config.psiphonTransportDirect': '直連',
+  'config.psiphonLocation': 'Psiphon 地區', 'config.psiphonAuto': '自動選擇',
+  'config.endpoint': '自訂端點',
+  'config.reconnect': '自動重新連線', 'config.reconnectHelp': '暫時性故障後自動恢復連線',
+  'config.lan': '允許區域網路連線', 'config.lanHelp': '允許受信任的區域網路裝置使用 Aethon',
+  'config.dns': '私人 DNS 路由', 'config.dnsHelp': '透過 Aethon 路由 DNS 查詢',
+  'config.kill': '故障阻斷 (Kill Switch)', 'config.killHelp': '恢復連線期間阻斷網路流量',
+  'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Aethon 虛擬網路卡傳輸的封包大小（依所選協定自動限制上限）',
+  'config.lanDisabled': '區域網路共用已停用', 'config.lanUnavailable': '區域網路狀態無法使用',
+
+  'scan.turbo': '極速', 'scan.balanced': '平衡', 'scan.thorough': '完整',
+  'scan.stealth': '已驗證', 'scan.ironclad': '強力穿透',
+
+  'more.performance': '效能', 'more.privacy': '隱私與安全性', 'more.network': '網路與路由',
+  'more.proxy': '代理與鏈結轉發', 'more.protocols': '進階通訊協定',
+  'more.organization': '組織 / 零信任 (Zero Trust)', 'more.help': '說明',
+
+  'config.ech': 'ECH (加密用戶端問候)', 'config.echOff': '關閉', 'config.echAuto': '自動', 'config.echCustom': '自訂 (Base64)', 'config.echCustomLabel': 'ECH 組態 (Base64)',
+  'config.h2Fragment': 'TLS ClientHello 分片 (HTTP/2)', 'config.h2FragmentHelp': '拆分 ClientHello 以繞過 h2 協定的 DPI 檢測',
+  'config.h2FragmentSize': '分片大小 (位元組)', 'config.h2FragmentDelay': '分片延遲 (毫秒)',
+  'config.noDataCheck': '略過資料驗證', 'config.noDataCheckHelp': '停用端對端連通性探測（速度較快，但可靠性較低）',
+  'config.validateSecs': '驗證逾時時間 (秒)', 'config.startupSecs': '啟動逾時期限 (秒)', 'config.reconnectSecs': '重新連線延遲 (秒)',
+
+  'config.ipv6': 'IPv6 行為', 'config.ipv6Tunnel': '走通道', 'config.ipv6Block': '阻斷',
+  'config.routeSniff': '路由 SNI/Host 嗅探', 'config.routeSniffHelp': '從首個封包讀取伺服器名稱以符合路由規則',
+  'config.routeSniffMs': '嗅探逾時時間 (毫秒)',
+
+  'config.upstreamProxy': '上游代理', 'config.upstreamProxyHelp': '將 Aether 串接在其他代理之後（不支援 Psiphon 或 Tor 協定）',
+
+  'config.wiwEndpoints': 'WARP-in-WARP 端點 (經典 gool)', 'config.wiwEndpointsHelp': '選用的外層/內層跳點；設定任一項將自動選用經典 gool 拓撲',
+  'config.mimOuter': 'MIM 外層端點', 'config.mimInner': 'MIM 內層端點',
+  'config.quicV2': 'QUIC v2 協商器', 'config.quicV2Help': '允許核心在 MASQUE 中使用 v2 版本協商發起連線',
+  'config.wgNoProfileRetry': 'WireGuard：停用設定檔重試', 'config.wgNoProfileRetryHelp': '掃描失敗時不嘗試其他混淆設定檔',
+
+  'config.zeroTrust': 'Zero Trust (團隊)',
+  'config.team': '團隊名稱', 'config.accessEmail': '存取電子郵件', 'config.accessToken': '存取權杖 (JWT)',
+  'config.gateway': '使用閘道代理', 'config.gatewayHelp': '透過組織閘道路由 HTTP/HTTPS 流量',
+
+  'help.mode': '連線模式',
+  'help.mode.body': '「裝置 VPN」會自動將整個 Windows 系統的流量（瀏覽器、應用程式與 DNS）路由至 Aethon。「SOCKS5 代理」則會在本機開放代理連接埠（HTTP 127.0.0.1:1818，SOCKS5 127.0.0.1:1819），供您手動為特定應用程式設定。切換模式時，您所選的通訊協定會保持不變。',
+  'help.protocol': '通訊協定',
+  'help.protocol.body': '「智慧連線」會自動選擇連線速度最快的協定。WireGuard、gool 與 MASQUE 為基礎傳輸協定；MIM 則串接兩個 MASQUE 跳點。自 Core v2.3.0 起，gool 擁有兩種拓撲結構（詳見「gool 拓撲結構」）。以「+ Psiphon」或「+ Tor」結尾的選項會在基礎通道之上透過對應的隱私網路轉發流量，無需額外開啟其他開關。預設值：WireGuard + Psiphon。',
+  'help.psiphon': '+ Psiphon',
+  'help.psiphon.body': '流量經由 Psiphon 網路出口存取目標網站，對方網站看到的是 Psiphon 出口 IP 而非底層通道 IP。首頁位置將顯示真實的 Psiphon 出口地區。支援與 WireGuard、gool 及 MASQUE 搭配使用。',
+  'help.tor': '+ Tor',
+  'help.tor.body': '流量經由 Tor 網路出口轉發。首頁位置將顯示真實的 Tor 出口國家/地區（唯讀）。支援與 WireGuard、gool 及 MASQUE 搭配使用。首次連線時因 Tor 需要下載節點目錄，耗時可能會稍長。',
+  'help.masqueMethod': 'MASQUE 連線方式',
+  'help.masqueMethod.body': '選擇 MASQUE 的連線方式：HTTP/3 (QUIC) 或 HTTP/2 (TCP)。預設為 HTTP/2；若目前網路封鎖其中一種，另一種通常仍可正常運作。此設定適用於 MASQUE 與 MIM，切換協定時會自動記住。',
+  'help.goolMode': 'gool 拓撲結構',
+  'help.goolMode.body': 'Aether Core v2.3.0 提供兩種 gool 建構方式。「MASQUE 承載」（核心預設）在 MASQUE 通道內部承載 WireGuard 通道，進而變更出口位址，需要網路允許掃描 MASQUE 閘道。「經典模式 (WARP-in-WARP)」在 WireGuard 內部巢狀嵌入另一層 WireGuard 並維持一般 WARP 出口，適用於封鎖 MASQUE 掃描的網路。若 MASQUE 承載模式找不到可用閘道，單次連線會自動退回經典模式一次，並在已連線訊息中明確顯示實際執行的拓撲（絕不會靜默替換）。系統優先執行您在此處選擇的模式，僅當無法掃描時才退回並記住有效模式。設定 WARP-in-WARP 端點的將一律選用經典模式。',
+  'help.scan': '掃描模式',
+  'help.scan.body': '控制 Aethon 搜尋可用端點的深度。「極速」耗時最短；「強力穿透」在重度過濾網路下最為持久；「已驗證」（原「隱蔽」模式）僅撥號測試過有回應的邊緣節點。預設值：平衡。',
+  'help.psiphonTransport': 'Psiphon 傳輸方式',
+  'help.psiphonTransport.body': '控制 Psiphon 元件在通道內部連線其網路的方式。「自動」依網路狀況智慧選擇；「直連」避開網域前置中繼。預設值：自動。',
+  'help.psiphonLocation': 'Psiphon 地區',
+  'help.psiphonLocation.body': '選擇使用 + Psiphon 協定時流量的出口國家/地區。「自動選擇」交由 Psiphon 自行決定。首頁的地區選擇器與此設定完全同步。',
+  'help.split': '分割通道',
+  'help.split.body': '「包含應用程式」模式僅讓選取的應用程式透過 Aethon 連線；「排除應用程式」模式則讓除所選程式外的所有程式走 Aethon。預設隱藏系統應用程式，開啟「顯示系統應用程式」後可選取，再次隱藏時已選項仍會保留。',
+  'help.mtu': 'VPN MTU',
+  'help.mtu.body': 'Aethon 虛擬網路卡的封包大小。程式會依所選協定的承載能力自動限制上限；僅在遇到特定網路相容性問題時才需手動修改。',
+  'help.ech': 'ECH (加密用戶端問候)',
+  'help.ech.body': '在 TLS 交握階段加密伺服器名稱（SNI）。「自動」在支援時啟用；「自訂」可填入 Base64 格式的 ECH 組態。',
+  'help.ipv6': 'IPv6 行為',
+  'help.ipv6.body': '「走通道」在核心支援時隨 IPv4 一同路由 IPv6 流量；「阻斷」則停用 IPv6 以防止流量繞過通道發生外洩。',
+  'help.reset': '重設為預設值',
+  'help.reset.body': '將 Aethon 的連線組態恢復為出廠預設值（WireGuard + Psiphon、自動、自動選擇、HTTP/2）。您的語言、外觀主題與每日累計連線時間不屬於組態項目，將會保留。',
+
+  'reset.title': '重設設定？', 'reset.body': '這將會把 Aethon 的連線組態恢復為預設值。',
+  'reset.cancel': '取消', 'reset.confirm': '重設',
+
+  'split.title': '分割通道', 'split.help': '選擇哪些應用程式使用 Aethon',
+  'split.include': '包含應用程式', 'split.exclude': '排除應用程式',
+  'split.select': '選擇應用程式', 'split.search': '搜尋應用程式', 'split.add': '新增執行檔',
+  'split.systemApps': '顯示系統應用程式',
+  'split.missing': '應用程式已遺失',
+
+  'settings.appearance': '外觀', 'settings.system': '跟隨系統', 'settings.light': '淺色', 'settings.dark': '深色',
+  'settings.language': '語言',
+  'settings.notifications': '通知', 'settings.notificationsHelp': '管理 VPN 與軟體更新通知',
+  'settings.manageNotifications': '管理通知',
+  'settings.support': '支援', 'settings.supportHelp': '用於疑難排解的連線詳細資訊與狀態',
+  'settings.openDiagnostics': '進階診斷',
+  'settings.orbStyle': '球體樣式', 'settings.orbClassic': '經典', 'settings.orbMercury': '靈動水銀',
+  'settings.backup': '備份與還原', 'settings.backupHelp': '匯出或還原您的 Aethon 組態',
+  'settings.export': '匯出組態', 'settings.import': '匯入組態',
+
+  'updates.automatic': '自動更新', 'updates.automaticHelp': '在背景靜默檢查更新',
+  'updates.current': '目前版本', 'updates.notChecked': '尚未檢查', 'updates.check': '檢查更新',
+  'updates.download': '下載', 'updates.install': '安裝', 'updates.checking': '正在檢查更新',
+  'updates.upToDate': '已是最新版本', 'updates.available': '有可用的更新', 'updates.ready': '準備就緒，可安裝',
+  'updates.failed': '檢查更新失敗',
+
+  'about.title': '關於', 'about.original': '原始專案：Aether',
+  'about.originalCredit': '基於 CluvexStudio 開發的原始 Aether 專案。',
+  'about.application': '應用程式：Aethon VPN',
+  'about.applicationCredit': '專為 Aether 開發的 Android/Windows 用戶端與介面。',
+  'about.version': '版本', 'about.coreVersion': 'Aether 核心',
+  'about.telegram': 'Telegram 社群',
+
+  'picker.empty': '找不到應用程式', 'picker.added': '已新增執行檔', 'picker.selected': '項已選',
+  'toast.updated': 'Aethon 已是最新版本', 'toast.telegram': '無法開啟 Telegram，已在瀏覽器中開啟。',
+  'toast.backupSaved': '組態已匯出', 'toast.backupLoaded': '組態已匯入', 'toast.backupInvalid': '備份檔案無效',
+};
+
+const ru = {
+  'brand.subtitle': 'Частная сеть',
+  'nav.home': 'Главная', 'nav.configurations': 'Конфигурации', 'nav.more': 'Дополнительные настройки',
+  'nav.settings': 'Настройки', 'nav.diagnostics': 'Диагностика', 'nav.about': 'О программе',
+
+  'actions.connect': 'ПОДКЛЮЧИТЬ', 'actions.disconnect': 'ОТКЛЮЧИТЬ', 'actions.reset': 'Сбросить настройки',
+  'actions.apply': 'Применить', 'actions.selectAll': 'Выбрать все', 'actions.clearAll': 'Очистить все',
+  'actions.cancel': 'Отмена', 'actions.confirmReset': 'Сбросить',
+
+  'status.disconnected': 'Aethon готов', 'status.connected': 'Aethon активен',
+  'status.connecting': 'Подключение…', 'status.disconnecting': 'Отключение…',
+  'status.scanning': 'Сканирование…', 'status.reconnecting': 'Переподключение…',
+  'status.error': 'Ошибка подключения',
+  'connection.ready': '', 'connection.connected': '', 'connection.connecting': 'Подготовка защищённого маршрута.',
+  'connection.disconnecting': 'Восстановление сети.', 'connection.reconnecting': 'Восстановление защищённого маршрута.',
+  'connection.error': 'Aethon требует внимания.',
+
+  'traffic.upload': 'Отправка', 'traffic.download': 'Загрузка', 'traffic.ping': 'Пинг',
+  'traffic.time': 'ВРЕМЯ', 'traffic.location': 'Локация',
+  'traffic.locationUnavailable': 'Локация недоступна', 'traffic.locationDetecting': 'Определение…',
+
+  'location.auto': 'АВТО', 'location.autoFull': 'Автоматически',
+  'location.manual': 'Вручную',
+
+  'config.mode': 'Режим подключения', 'config.vpn': 'VPN устройства', 'config.proxy': 'SOCKS5-прокси',
+  'config.protocol': 'Протокол',
+  'config.transport': 'Метод подключения MASQUE', 'config.transportH3': 'HTTP/3 (QUIC)', 'config.transportH2': 'HTTP/2 (TCP)',
+  'config.goolMode': 'Топология gool', 'config.goolModeMasque': 'Поверх MASQUE', 'config.goolModeClassic': 'Классическая (WARP-in-WARP)',
+  'config.scan': 'Режим сканирования',
+  'config.psiphonTransport': 'Транспорт Psiphon', 'config.psiphonTransportAuto': 'Авто', 'config.psiphonTransportDirect': 'Прямой',
+  'config.psiphonLocation': 'Локация Psiphon', 'config.psiphonAuto': 'Автоматически',
+  'config.endpoint': 'Пользовательская конечная точка',
+  'config.reconnect': 'Автопереподключение', 'config.reconnectHelp': 'Восстановление после временных сбоев',
+  'config.lan': 'Подключение из локальной сети', 'config.lanHelp': 'Разрешить доверенным устройствам в частной сети использовать Aethon',
+  'config.dns': 'Частная маршрутизация DNS', 'config.dnsHelp': 'Маршрутизировать DNS через Aethon',
+  'config.kill': 'Блокировка при сбое', 'config.killHelp': 'Блокировать трафик во время восстановления',
+  'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Размер пакета адаптера Aethon (автоматически ограничивается по протоколу)',
+  'config.lanDisabled': 'Общий доступ по LAN отключён', 'config.lanUnavailable': 'Статус LAN недоступен',
+
+  'scan.turbo': 'Турбо', 'scan.balanced': 'Сбалансированный', 'scan.thorough': 'Тщательный',
+  'scan.stealth': 'Проверенный', 'scan.ironclad': 'Бронебойный',
+
+  'more.performance': 'Производительность', 'more.privacy': 'Конфиденциальность и безопасность', 'more.network': 'Сеть и маршрутизация',
+  'more.proxy': 'Прокси и цепочки', 'more.protocols': 'Расширенные протоколы',
+  'more.organization': 'Организация / Zero Trust', 'more.help': 'Справка',
+
+  'config.ech': 'ECH (Encrypted Client Hello)', 'config.echOff': 'Выкл.', 'config.echAuto': 'Авто', 'config.echCustom': 'Свой (Base64)', 'config.echCustomLabel': 'Конфигурация ECH (Base64)',
+  'config.h2Fragment': 'Фрагментация TLS ClientHello (HTTP/2)', 'config.h2FragmentHelp': 'Разделять ClientHello для обхода DPI в h2',
+  'config.h2FragmentSize': 'Размер фрагмента (байт)', 'config.h2FragmentDelay': 'Задержка фрагмента (мс)',
+  'config.noDataCheck': 'Пропускать проверку данных', 'config.noDataCheckHelp': 'Отключить сквозную проверку (быстрее, но менее надёжно)',
+  'config.validateSecs': 'Тайм-аут проверки (сек.)', 'config.startupSecs': 'Лимит времени запуска (сек.)', 'config.reconnectSecs': 'Задержка переподключения (сек.)',
+
+  'config.ipv6': 'Поведение IPv6', 'config.ipv6Tunnel': 'Туннелировать', 'config.ipv6Block': 'Блокировать',
+  'config.routeSniff': 'Определение SNI/Host для маршрутизации', 'config.routeSniffHelp': 'Считывать имя сервера из первых байтов для правил маршрутизации',
+  'config.routeSniffMs': 'Тайм-аут анализа (мс)',
+
+  'config.upstreamProxy': 'Вышестоящий прокси', 'config.upstreamProxyHelp': 'Пустить Aether через другой прокси (недоступно с протоколами Psiphon или Tor)',
+
+  'config.wiwEndpoints': 'Конечные точки WARP-in-WARP (классический gool)', 'config.wiwEndpointsHelp': 'Необязательные внешний/внутренний узлы; указание любого выбирает классическую топологию gool',
+  'config.mimOuter': 'Внешняя конечная точка MIM', 'config.mimInner': 'Внутренняя конечная точка MIM',
+  'config.quicV2': 'Инициатор QUIC v2', 'config.quicV2Help': 'Разрешить ядру использовать согласование v2 для MASQUE',
+  'config.wgNoProfileRetry': 'WireGuard: без повтора профилей', 'config.wgNoProfileRetryHelp': 'Не перебирать другие профили обфускации при неудачном сканировании',
+
+  'config.zeroTrust': 'Zero Trust (Команда)',
+  'config.team': 'Название команды', 'config.accessEmail': 'Email доступа', 'config.accessToken': 'Токен доступа',
+  'config.gateway': 'Использовать прокси-шлюз', 'config.gatewayHelp': 'Маршрутизировать HTTP/HTTPS через шлюз организации',
+  'help.mode': 'Режим подключения',
+  'help.mode.body': '«VPN устройства» автоматически направляет весь трафик Windows через Aethon — браузеры, приложения и DNS. «SOCKS5-прокси» открывает локальные порты (HTTP 127.0.0.1:1818, SOCKS5 127.0.0.1:1819), которые вы вручную указываете в приложениях. Выбранный протокол сохраняется при смене режима.',
+  'help.protocol': 'Протокол',
+  'help.protocol.body': '«Умное подключение» выбирает протокол, который соединяется быстрее всего. WireGuard, gool и MASQUE — базовые транспорты; MIM объединяет два узла MASQUE. Начиная с Core v2.3.0, gool имеет две топологии (см. «Топология gool»). Варианты с «+ Psiphon» или «+ Tor» направляют трафик через соответствующую цепочку приватности поверх базового туннеля — включать что-то дополнительно не требуется. По умолчанию: WireGuard + Psiphon.',
+  'help.psiphon': '+ Psiphon',
+  'help.psiphon.body': 'Трафик выходит через сеть Psiphon, поэтому посещаемый сайт видит выходной узел Psiphon вместо базового туннеля. На главном экране отображается реальная локация выхода Psiphon. Работает с WireGuard, gool и MASQUE.',
+  'help.tor': '+ Tor',
+  'help.tor.body': 'Трафик выходит через сеть Tor. На главном экране отображается реальная страна выхода Tor (только для чтения). Работает с WireGuard, gool и MASQUE. Первые подключения могут занимать больше времени, пока Tor загружает каталог узлов.',
+  'help.masqueMethod': 'Метод подключения MASQUE',
+  'help.masqueMethod.body': 'Выбирает способ подключения MASQUE: HTTP/3 (QUIC) или HTTP/2 (TCP). По умолчанию используется HTTP/2; если сеть блокирует один вариант, другой часто продолжает работать. Настройка применяется к MASQUE и MIM и запоминается при смене протокола.',
+  'help.goolMode': 'Топология gool',
+  'help.goolMode.body': 'Aether Core v2.3.0 реализует gool двумя способами. «Поверх MASQUE» (по умолчанию в ядре) передаёт туннель WireGuard внутри туннеля MASQUE, меняя выходной адрес; для этого сеть должна пропускать сканирование шлюза MASQUE. «Классическая (WARP-in-WARP)» вкладывает WireGuard внутрь WireGuard и сохраняет обычный выход WARP; работает в сетях, блокирующих сканирование MASQUE. Если gool поверх MASQUE не находит шлюз, подключение один раз переключается на классический режим, о чём явно сообщается при подключении — тихой подмены никогда не происходит. Запускается выбранный здесь вариант; откат срабатывает только если выбранная топология не может просканировать эту сеть, и успешный вариант запоминается. Указание конечной точки WARP-in-WARP всегда выбирает классический режим.',
+  'help.scan': 'Режим сканирования',
+  'help.scan.body': 'Насколько тщательно Aethon ищет рабочую конечную точку. «Турбо» — самый быстрый, «Бронебойный» — самый настойчивый в сетях с жёсткой фильтрацией, а «Проверенный» (ранее «Скрытный») обращается только к узлам с подтверждённым откликом. По умолчанию: Сбалансированный.',
+  'help.psiphonTransport': 'Транспорт Psiphon',
+  'help.psiphonTransport.body': 'Способ подключения модуля Psiphon к своей сети внутри туннеля. «Авто» выбирает по условиям сети; «Прямой» избегает ретрансляторов с веб-маскировкой. По умолчанию: Авто.',
+  'help.psiphonLocation': 'Локация Psiphon',
+  'help.psiphonLocation.body': 'Выбирает страну выхода трафика при использовании протокола + Psiphon. «Автоматически» доверяет выбор Psiphon. Переключатель на главном экране и эта настройка синхронизированы.',
+  'help.split': 'Раздельное туннелирование',
+  'help.split.body': 'Режим «Включить приложения» пускает через Aethon только выбранные программы; «Исключить приложения» — все, кроме выбранных. Системные приложения скрыты, пока не включена опция «Показывать системные приложения»; их выбор сохраняется при повторном скрытии.',
+  'help.mtu': 'VPN MTU',
+  'help.mtu.body': 'Размер пакета адаптера Aethon. Программа автоматически ограничивает его значением, поддерживаемым выбранным протоколом; изменяйте только при специфических проблемах с сетью.',
+  'help.ech': 'ECH (Encrypted Client Hello)',
+  'help.ech.body': 'Шифрует имя сервера во время рукопожатия TLS. «Авто» использует функцию при наличии поддержки; «Свой» принимает конфигурацию в формате Base64.',
+  'help.ipv6': 'Поведение IPv6',
+  'help.ipv6.body': '«Туннелировать» маршрутизирует IPv6 вместе с IPv4, если ядро это поддерживает; «Блокировать» отключает IPv6, исключая утечки трафика мимо туннеля.',
+  'help.reset': 'Сбросить настройки',
+  'help.reset.body': 'Возвращает настройки конфигурации Aethon к значениям по умолчанию (WireGuard + Psiphon, Авто, Автоматически, HTTP/2). Язык, тема оформления и дневное время подключения не относятся к конфигурации и сохраняются.',
+
+  'reset.title': 'Сбросить настройки?', 'reset.body': 'Будут восстановлены стандартные параметры конфигурации Aethon.',
+  'reset.cancel': 'Отмена', 'reset.confirm': 'Сбросить',
+
+  'split.title': 'Раздельное туннелирование', 'split.help': 'Выберите, какие приложения используют Aethon',
+  'split.include': 'Включить приложения', 'split.exclude': 'Исключить приложения',
+  'split.select': 'Выбрать приложения', 'split.search': 'Поиск приложений', 'split.add': 'Добавить исполняемый файл',
+  'split.systemApps': 'Показывать системные приложения',
+  'split.missing': 'Приложение отсутствует',
+
+  'settings.appearance': 'Оформление', 'settings.system': 'Системное', 'settings.light': 'Светлое', 'settings.dark': 'Тёмное',
+  'settings.language': 'Язык',
+  'settings.notifications': 'Уведомления', 'settings.notificationsHelp': 'Управление уведомлениями VPN и обновлений',
+  'settings.manageNotifications': 'Настроить уведомления',
+  'settings.support': 'Поддержка', 'settings.supportHelp': 'Сведения о подключении и состоянии для диагностики',
+  'settings.openDiagnostics': 'Расширенная диагностика',
+  'settings.orbStyle': 'Стиль сферы', 'settings.orbClassic': 'Классический', 'settings.orbMercury': 'Живая ртуть',
+  'settings.backup': 'Резервное копирование и восстановление', 'settings.backupHelp': 'Экспорт или восстановление конфигурации Aethon',
+  'settings.export': 'Экспортировать конфигурацию', 'settings.import': 'Импортировать конфигурацию',
+
+  'updates.automatic': 'Автоматические обновления', 'updates.automaticHelp': 'Проверять в фоновом режиме',
+  'updates.current': 'Текущая версия', 'updates.notChecked': 'Не проверялось', 'updates.check': 'Проверить обновления',
+  'updates.download': 'Скачать', 'updates.install': 'Установить', 'updates.checking': 'Проверка обновлений',
+  'updates.upToDate': 'Установлена актуальная версия', 'updates.available': 'Доступно обновление', 'updates.ready': 'Готово к установке',
+  'updates.failed': 'Ошибка обновления',
+
+  'about.title': 'О программе', 'about.original': 'Оригинальный проект: Aether',
+  'about.originalCredit': 'Основано на оригинальном проекте Aether от CluvexStudio.',
+  'about.application': 'Приложение: Aethon VPN',
+  'about.applicationCredit': 'Приложение и интерфейс Android/Windows, разработанные для Aether.',
+  'about.version': 'Версия', 'about.coreVersion': 'Ядро Aether',
+  'about.telegram': 'Сообщество в Telegram',
+
+  'picker.empty': 'Приложения не найдены', 'picker.added': 'Исполняемый файл добавлен', 'picker.selected': 'выбрано',
+  'toast.updated': 'Установлена последняя версия Aethon', 'toast.telegram': 'Telegram недоступен; ссылка открыта в браузере.',
+  'toast.backupSaved': 'Конфигурация экспортирована', 'toast.backupLoaded': 'Конфигурация импортирована', 'toast.backupInvalid': 'Недопустимый файл резервной копии',
+};
+
+const es = {
+  'brand.subtitle': 'Red privada',
+  'nav.home': 'Inicio', 'nav.configurations': 'Configuraciones', 'nav.more': 'Más ajustes',
+  'nav.settings': 'Ajustes', 'nav.diagnostics': 'Diagnóstico', 'nav.about': 'Acerca de',
+
+  'actions.connect': 'CONECTAR', 'actions.disconnect': 'DESCONECTAR', 'actions.reset': 'Restablecer valores',
+  'actions.apply': 'Aplicar', 'actions.selectAll': 'Seleccionar todo', 'actions.clearAll': 'Borrar todo',
+  'actions.cancel': 'Cancelar', 'actions.confirmReset': 'Restablecer',
+
+  'status.disconnected': 'Aethon listo', 'status.connected': 'Aethon activo',
+  'status.connecting': 'Conectando…', 'status.disconnecting': 'Desconectando…',
+  'status.scanning': 'Escaneando…', 'status.reconnecting': 'Reconectando…',
+  'status.error': 'Error de conexión',
+  'connection.ready': '', 'connection.connected': '', 'connection.connecting': 'Preparando una ruta segura.',
+  'connection.disconnecting': 'Restaurando tu red.', 'connection.reconnecting': 'Recuperando la ruta segura.',
+  'connection.error': 'Aethon requiere atención.',
+
+  'traffic.upload': 'Subida', 'traffic.download': 'Descarga', 'traffic.ping': 'Ping',
+  'traffic.time': 'TIEMPO', 'traffic.location': 'Ubicación',
+  'traffic.locationUnavailable': 'Ubicación no disponible', 'traffic.locationDetecting': 'Detectando…',
+
+  'location.auto': 'AUTO', 'location.autoFull': 'Automático',
+  'location.manual': 'Manual',
+
+  'config.mode': 'Modo de conexión', 'config.vpn': 'VPN del dispositivo', 'config.proxy': 'Proxy SOCKS5',
+  'config.protocol': 'Protocolo',
+  'config.transport': 'Método de conexión MASQUE', 'config.transportH3': 'HTTP/3 (QUIC)', 'config.transportH2': 'HTTP/2 (TCP)',
+  'config.goolMode': 'Topología gool', 'config.goolModeMasque': 'Transportado por MASQUE', 'config.goolModeClassic': 'Clásico (WARP-in-WARP)',
+  'config.scan': 'Modo de escaneo',
+  'config.psiphonTransport': 'Transporte Psiphon', 'config.psiphonTransportAuto': 'Automático', 'config.psiphonTransportDirect': 'Directo',
+  'config.psiphonLocation': 'Ubicación de Psiphon', 'config.psiphonAuto': 'Automático',
+  'config.endpoint': 'Punto final personalizado',
+  'config.reconnect': 'Reconexión automática', 'config.reconnectHelp': 'Recuperar tras fallos temporales',
+  'config.lan': 'Conexión desde LAN', 'config.lanHelp': 'Permitir que dispositivos de confianza en la red privada usen Aethon',
+  'config.dns': 'Enrutamiento DNS privado', 'config.dnsHelp': 'Enrutar DNS a través de Aethon',
+  'config.kill': 'Bloqueo ante fallos', 'config.killHelp': 'Bloquear el tráfico durante la recuperación',
+  'config.mtu': 'MTU de VPN', 'config.mtuHelp': 'Tamaño de paquete del adaptador Aethon (limitado automáticamente según el protocolo)',
+  'config.lanDisabled': 'Uso compartido en LAN desactivado', 'config.lanUnavailable': 'Estado de LAN no disponible',
+
+  'scan.turbo': 'Turbo', 'scan.balanced': 'Equilibrado', 'scan.thorough': 'Exhaustivo',
+  'scan.stealth': 'Verificado', 'scan.ironclad': 'Blindado',
+
+  'more.performance': 'Rendimiento', 'more.privacy': 'Privacidad y seguridad', 'more.network': 'Red y enrutamiento',
+  'more.proxy': 'Proxy y encadenamiento', 'more.protocols': 'Protocolos avanzados',
+  'more.organization': 'Organización / Zero Trust', 'more.help': 'Ayuda',
+
+  'config.ech': 'ECH (Encrypted Client Hello)', 'config.echOff': 'Desactivado', 'config.echAuto': 'Automático', 'config.echCustom': 'Personalizado (Base64)', 'config.echCustomLabel': 'Configuración ECH (Base64)',
+  'config.h2Fragment': 'Fragmentación TLS ClientHello (HTTP/2)', 'config.h2FragmentHelp': 'Dividir ClientHello para evadir DPI en h2',
+  'config.h2FragmentSize': 'Tamaño de fragmento (bytes)', 'config.h2FragmentDelay': 'Retraso de fragmento (ms)',
+  'config.noDataCheck': 'Omitir validación de datos', 'config.noDataCheckHelp': 'Desactivar sonda de extremo a extremo (más rápido, menos fiable)',
+  'config.validateSecs': 'Tiempo de espera de validación (segundos)', 'config.startupSecs': 'Plazo de inicio (segundos)', 'config.reconnectSecs': 'Retraso de reconexión (segundos)',
+
+  'config.ipv6': 'Comportamiento de IPv6', 'config.ipv6Tunnel': 'Túnel', 'config.ipv6Block': 'Bloquear',
+  'config.routeSniff': 'Inspección SNI/Host de ruta', 'config.routeSniffHelp': 'Leer el nombre del servidor desde los primeros bytes para reglas de enrutamiento',
+  'config.routeSniffMs': 'Tiempo de espera de inspección (ms)',
+
+  'config.upstreamProxy': 'Proxy ascendente', 'config.upstreamProxyHelp': 'Encadenar Aether detrás de otro proxy (no disponible con protocolos Psiphon o Tor)',
+
+  'config.wiwEndpoints': 'Puntos finales WARP-in-WARP (gool clásico)', 'config.wiwEndpointsHelp': 'Saltos externos/internos opcionales; establecer cualquiera selecciona la topología gool clásica',
+  'config.mimOuter': 'Punto final externo MIM', 'config.mimInner': 'Punto final interno MIM',
+  'config.quicV2': 'Iniciador QUIC v2', 'config.quicV2Help': 'Permitir que el núcleo use su iniciador de negociación v2 para MASQUE',
+  'config.wgNoProfileRetry': 'WireGuard: Sin reintento de perfil', 'config.wgNoProfileRetryHelp': 'No reintentar otros perfiles de ofuscación si falla el escaneo',
+
+  'config.zeroTrust': 'Zero Trust (Equipo)',
+  'config.team': 'Nombre del equipo', 'config.accessEmail': 'Correo de acceso', 'config.accessToken': 'Token de acceso',
+  'config.gateway': 'Usar proxy de puerta de enlace', 'config.gatewayHelp': 'Enrutar HTTP/HTTPS a través de la puerta de enlace de la organización',
+  'help.mode': 'Modo de conexión',
+  'help.mode.body': 'VPN del dispositivo enruta todo Windows a través de Aethon automáticamente: navegadores, aplicaciones y DNS. En su lugar, Proxy SOCKS5 expone puertos proxy locales (HTTP 127.0.0.1:1818, SOCKS5 127.0.0.1:1819) a los que puedes dirigir tus aplicaciones manualmente. Tu protocolo se conserva al cambiar de modo.',
+  'help.protocol': 'Protocolo',
+  'help.protocol.body': 'Conexión inteligente elige el protocolo que conecta más rápido. WireGuard, gool y MASQUE son los transportes base; MIM encadena dos saltos MASQUE. gool tiene dos topologías desde Core v2.3.0 (consulta Topología gool). Las opciones que terminan en "+ Psiphon" o "+ Tor" llevan tu tráfico a través de esa cadena de privacidad tras el túnel base sin necesidad de activar nada más. Predeterminado: WireGuard + Psiphon.',
+  'help.psiphon': '+ Psiphon',
+  'help.psiphon.body': 'El tráfico sale a través de la red Psiphon, por lo que el sitio que visitas ve una salida de Psiphon en lugar del túnel subyacente. Tu ubicación en Inicio muestra la salida real de Psiphon. Funciona con WireGuard, gool y MASQUE.',
+  'help.tor': '+ Tor',
+  'help.tor.body': 'El tráfico sale a través de la red Tor. Tu ubicación en Inicio muestra el país de salida real de Tor (solo lectura). Funciona con WireGuard, gool y MASQUE. Las primeras conexiones pueden tardar más mientras Tor descarga su directorio.',
+  'help.masqueMethod': 'Método de conexión MASQUE',
+  'help.masqueMethod.body': 'Elige cómo conecta MASQUE: HTTP/3 (QUIC) o HTTP/2 (TCP). El predeterminado es HTTP/2; si la red bloquea one, el otro suele funcionar. Este ajuste se aplica a MASQUE y MIM y se recuerda al cambiar de protocolo.',
+  'help.goolMode': 'Topología gool',
+  'help.goolMode.body': 'Aether Core v2.3.0 construye gool de dos formas. Transportado por MASQUE (predeterminado del núcleo) lleva un túnel WireGuard dentro de un túnel MASQUE, lo que cambia la dirección de salida; requiere que la red permita escanear una puerta de enlace MASQUE. Clásico (WARP-in-WARP) anida WireGuard dentro de WireGuard y mantiene una salida WARP simple; funciona en redes que bloquean el escaneo MASQUE. Si gool transportado por MASQUE no encuentra una puerta de enlace, la conexión recurre a Clásico una vez y la topología en ejecución se indica en el mensaje de conexión, nunca se cambia en silencio. Se ejecuta la opción que elijas aquí; la alternativa solo se selecciona cuando la tuya no puede escanear en esta red, y recuerda la que funcionó. Establecer un punto final WARP-in-WARP siempre selecciona Clásico.',
+  'help.scan': 'Modo de escaneo',
+  'help.scan.body': 'Indica con qué profundidad busca Aethon un punto final funcional. Turbo es el más rápido, Blindado es el más persistente en redes muy filtradas y Verificado (antes Sigilo) solo marca nodos que han demostrado responder. Predeterminado: Equilibrado.',
+  'help.psiphonTransport': 'Transporte Psiphon',
+  'help.psiphonTransport.body': 'Cómo alcanza su red el asistente de Psiphon dentro del túnel. Automático elige según las condiciones; Directo avoids repetidores con fachada web. Predeterminado: Automático.',
+  'help.psiphonLocation': 'Ubicación de Psiphon',
+  'help.psiphonLocation.body': 'Elige el país desde el que sale tu tráfico cuando se selecciona un protocolo + Psiphon. Automático deja que Psiphon decida. El selector de Inicio y este ajuste son la misma opción.',
+  'help.split': 'Tunelización dividida',
+  'help.split.body': 'El modo Incluir sends solo las aplicaciones seleccionadas a través de Aethon; el modo Excluir envía todo excepto ellas. Las aplicaciones del sistema están ocultas a menos que actives Mostrar aplicaciones del sistema; sus selecciones se conservan al volver a ocultarlas.',
+  'help.mtu': 'MTU de VPN',
+  'help.mtu.body': 'El tamaño de paquete del adaptador Aethon. Aethon lo limita automáticamente a lo que el protocolo seleccionado puede transportar; cámbialo solo ante problemas de red específicos.',
+  'help.ech': 'ECH (Encrypted Client Hello)',
+  'help.ech.body': 'Cifra el nombre del servidor en el saludo TLS. Automático lo usa donde sea compatible; Personalizado acepta una configuración en Base64.',
+  'help.ipv6': 'Comportamiento de IPv6',
+  'help.ipv6.body': 'Túnel enruta IPv6 junto con IPv4 cuando el núcleo lo admite; Bloquear mantiene IPv6 desactivado para evitar fugas fuera del túnel.',
+  'help.reset': 'Restablecer valores',
+  'help.reset.body': 'Restaura los valores predeterminados de configuración de Aethon (WireGuard + Psiphon, Automático, Automático, HTTP/2). Tu idioma, tema y tiempo diario conectado no forman parte de la configuración y se conservan.',
+
+  'reset.title': '¿Restablecer ajustes?', 'reset.body': 'Esto restaurará los valores predeterminados de configuración de Aethon.',
+  'reset.cancel': 'Cancelar', 'reset.confirm': 'Restablecer',
+
+  'split.title': 'Tunelización dividida', 'split.help': 'Elige qué aplicaciones usan Aethon',
+  'split.include': 'Incluir aplicaciones', 'split.exclude': 'Excluir aplicaciones',
+  'split.select': 'Seleccionar aplicaciones', 'split.search': 'Buscar aplicaciones', 'split.add': 'Añadir ejecutable',
+  'split.systemApps': 'Mostrar aplicaciones del sistema',
+  'split.missing': 'Aplicación no encontrada',
+
+  'settings.appearance': 'Apariencia', 'settings.system': 'Sistema', 'settings.light': 'Claro', 'settings.dark': 'Oscuro',
+  'settings.language': 'Idioma',
+  'settings.notifications': 'Notificaciones', 'settings.notificationsHelp': 'Administrar notificaciones de VPN y actualizaciones',
+  'settings.manageNotifications': 'Administrar notificaciones',
+  'settings.support': 'Soporte', 'settings.supportHelp': 'Detalles de conexión y estado para solución de problemas',
+  'settings.openDiagnostics': 'Diagnóstico avanzado',
+  'settings.orbStyle': 'Estilo del orbe', 'settings.orbClassic': 'Clásico', 'settings.orbMercury': 'Mercurio vivo',
+  'settings.backup': 'Copia de seguridad y restauración', 'settings.backupHelp': 'Exportar o restaurar tu configuración de Aethon',
+  'settings.export': 'Exportar configuración', 'settings.import': 'Importar configuración',
+
+  'updates.automatic': 'Actualizaciones automáticas', 'updates.automaticHelp': 'Comprobar silenciosamente en segundo plano',
+  'updates.current': 'Versión actual', 'updates.notChecked': 'No comprobado', 'updates.check': 'Buscar actualizaciones',
+  'updates.download': 'Descargar', 'updates.install': 'Instalar', 'updates.checking': 'Buscando actualizaciones',
+  'updates.upToDate': 'Actualizado', 'updates.available': 'Actualización disponible', 'updates.ready': 'Listo para instalar',
+  'updates.failed': 'Error al actualizar',
+
+  'about.title': 'Acerca de', 'about.original': 'Proyecto original: Aether',
+  'about.originalCredit': 'Basado en el proyecto original Aether de CluvexStudio.',
+  'about.application': 'Aplicación: Aethon VPN',
+  'about.applicationCredit': 'Aplicación e interfaz Android/Windows desarrollada para Aether.',
+  'about.version': 'Versión', 'about.coreVersion': 'Núcleo Aether',
+  'about.telegram': 'Comunidad de Telegram',
+
+  'picker.empty': 'No se encontraron aplicaciones', 'picker.added': 'Ejecutable añadido', 'picker.selected': 'seleccionadas',
+  'toast.updated': 'Aethon está actualizado', 'toast.telegram': 'Telegram no está disponible; se abrió en el navegador.',
+  'toast.backupSaved': 'Configuración exportada', 'toast.backupLoaded': 'Configuración importada', 'toast.backupInvalid': 'El archivo de copia de seguridad no es válido',
+};
+
+export const translations = { en, es, fa, ru, 'zh-CN': zhCN, 'zh-TW': zhTW };
 let language = 'en';
-export function t(key){const selected=translations[language];if(Object.hasOwn(selected,key))return selected[key];if(Object.hasOwn(translations.en,key))return translations.en[key];return key}
-export function setLanguage(next){language=next==='fa'?'fa':'en';document.documentElement.lang=language;document.documentElement.dir=language==='fa'?'rtl':'ltr';document.querySelectorAll('[data-i18n]').forEach(node=>node.textContent=t(node.dataset.i18n));document.querySelectorAll('[data-i18n-placeholder]').forEach(node=>node.placeholder=t(node.dataset.i18nPlaceholder))}
-export function applyTranslations(){setLanguage(language)}
-export function currentLanguage(){return language}
+export function t(key) {
+  const selected = translations[language];
+  if (selected && Object.hasOwn(selected, key)) return selected[key];
+  if (Object.hasOwn(translations.en, key)) return translations.en[key];
+  return key;
+}
+
+export function setLanguage(next) {
+  language = Object.hasOwn(translations, next) ? next : 'en';
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach(node => node.textContent = t(node.dataset.i18n));
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(node => node.placeholder = t(node.dataset.i18nPlaceholder));
+}
+export function applyTranslations() { setLanguage(language); }
+export function currentLanguage() { return language; }
+
+
+
