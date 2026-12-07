@@ -6,14 +6,42 @@ import {createMercuryOrb} from './mercury-orb.js';
 // (`protocol_catalog`); these mirrors exist only for browser-mode rendering and are
 // asserted against the catalog at startup (they can never drift silently).
 const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'];
+// 1. 在 PROTOCOL_LABELS 中补充 es, ru, 'zh-CN', 'zh-TW'：
 const PROTOCOL_LABELS = {
-  en: {smart:'Smart Connect',masque:'MASQUE',wg:'WireGuard',gool:'gool',mim:'MIM',
-       'masque+psiphon':'MASQUE + Psiphon','wg+psiphon':'WireGuard + Psiphon','gool+psiphon':'gool + Psiphon',
-       'masque+tor':'MASQUE + Tor','wg+tor':'WireGuard + Tor','gool+tor':'gool + Tor'},
-  fa: {smart:'اتصال هوشمند',masque:'MASQUE',wg:'WireGuard',gool:'gool',mim:'MIM',
-       'masque+psiphon':'MASQUE + سایفون','wg+psiphon':'WireGuard + سایفون','gool+psiphon':'gool + سایفون',
-       'masque+tor':'MASQUE + تور','wg+tor':'WireGuard + تور','gool+tor':'gool + تور'}
+  en: {
+    smart: 'Smart Connect', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+  },
+  es: {
+    smart: 'Conexión inteligente', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+  },
+  fa: {
+    smart: 'اتصال هوشمند', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + سایفون', 'wg+psiphon': 'WireGuard + سایفون', 'gool+psiphon': 'gool + سایفون',
+    'masque+tor': 'MASQUE + تور', 'wg+tor': 'WireGuard + تور', 'gool+tor': 'gool + تور'
+  },
+  ru: {
+    smart: 'Умное подключение', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+  },
+  'zh-CN': {
+    smart: '智能连接', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+  },
+  'zh-TW': {
+    smart: '智慧連線', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+  }
 };
+
+
+
 const PSIPHON_COUNTRIES = ['AT','BE','CH','CZ','DE','DK','ES','FR','GB','IE','IN','IT','JP','MD','NL','NO','PL','RO','RS','SE','SG','UA','US'];
 const DEFAULT_PROTOCOL = 'wg+psiphon';
 function baseProtocol(protocol){if(protocol.endsWith('+psiphon')||protocol.endsWith('+tor'))return protocol.split('+')[0];return protocol}
@@ -40,7 +68,7 @@ function countryFlag(code){if(!/^[A-Z]{2}$/.test(code))return'🌐';return Strin
 
 // ---------------------------------------------------------------- protocol rendering
 function renderProtocolOptions(){
-  const lang=currentLanguage()==='fa'?'fa':'en';
+  const lang=PROTOCOL_LABELS[currentLanguage()]?currentLanguage():'en';
   setOptions($('protocol'),PROTOCOL_DISPLAY_ORDER.map(p=>[p,PROTOCOL_LABELS[lang][p]||p]),settings.protocol);
 }
 function syncProtocol(){
