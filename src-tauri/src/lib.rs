@@ -3719,7 +3719,8 @@ async fn connection_test(settings: Settings) -> Result<String, String> {
         .await
         .map_err(display_err)
 }
-fn tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+#fn tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let show = MenuItem::with_id(app, "show", "Show Aethon", true, None::<&str>)?;
     let connect = MenuItem::with_id(app, "connect", "Connect", true, None::<&str>)?;
     let disconnect = MenuItem::with_id(app, "disconnect", "Disconnect", true, None::<&str>)?;
