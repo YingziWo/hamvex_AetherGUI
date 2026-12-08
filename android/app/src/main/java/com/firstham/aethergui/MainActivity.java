@@ -70,6 +70,7 @@ public final class MainActivity extends AppCompatActivity {
     private ActivityMainBinding binding;
     private ConfigurationSections configurationSections;
     private SharedPreferences preferences;
+    private static final String[] SUPPORTED_LANGUAGES = {"en", "zh-CN", "zh-TW", "fa", "ru", "es"};
     private String state = "disconnected";
     private String page = "connect";
     private boolean receiverRegistered;
@@ -261,7 +262,18 @@ public final class MainActivity extends AppCompatActivity {
         binding.ipInput.setOnItemClickListener((p, v, position, id) -> { binding.ipInput.setTag(position); saveSettings(); });
         binding.obfuscationInput.setOnItemClickListener((p, v, position, id) -> { binding.obfuscationInput.setTag(position); saveSettings(); });
         binding.themeInput.setOnItemClickListener((p, v, position, id) -> { binding.themeInput.setTag(position); applyTheme(position); });
-        binding.languageInput.setOnItemClickListener((p, v, position, id) -> { preferences.edit().putString("language", position == 1 ? "fa" : "en").apply(); applyLanguage(position == 1 ? "fa" : "en", true); });
+        // 删掉原来的整句：
+        // binding.languageInput.setOnItemClickListener((p, v, position, id) -> { preferences.edit().putString("language", position == 1 ? "fa" : "en").apply(); applyLanguage(position == 1 ? "fa" : "en", true); });
+
+       // 替换为下面这段：
+       binding.languageInput.setOnItemClickListener((p, v, position, id) -> {
+          String lang = (position >= 0 && position < SUPPORTED_LANGUAGES.length)
+            ? SUPPORTED_LANGUAGES[position]
+            : "en";
+          preferences.edit().putString("language", lang).apply();
+          applyLanguage(lang, true);
+         });
+
         binding.echInput.setOnItemClickListener((p, v, position, id) -> {
             binding.echInput.setTag(position);
             binding.echCustomLayout.setVisibility(position == 2 ? View.VISIBLE : View.GONE);
@@ -483,7 +495,8 @@ public final class MainActivity extends AppCompatActivity {
         setSelection(binding.ipInput, "ip", 0, R.array.ip_labels);
         setSelection(binding.obfuscationInput, "obfuscation", ConnectionDefaults.OBFUSCATION_INDEX, R.array.obfuscation_labels);
         setSelection(binding.themeInput, "theme", 0, R.array.theme_labels);
-        setSelection(binding.languageInput, "fa".equals(preferences.getString("language", "en")) ? 1 : 0, R.array.language_labels);
+        setSelection(binding.languageInput, languageIndex(preferences.getString("language", "en")), R.array.language_labels);
+
         binding.socksInput.setText(preferences.getString("socks", getString(R.string.default_socks_address)));
         binding.peerInput.setText(preferences.getString("peer", "")); binding.mtuInput.setText(preferences.getString("mtu", getString(R.string.default_mtu)));
         boolean automaticMtu = "automatic".equals(VpnConnectionController.normalizedMtuMode(preferences.getString("mtuMode", ConnectionDefaults.MTU_MODE)));
@@ -1144,11 +1157,40 @@ public final class MainActivity extends AppCompatActivity {
 
     private void applyTheme(int choice) { preferences.edit().putInt("theme", choice).apply(); AppCompatDelegate.setDefaultNightMode(themeMode(choice)); }
     private static int themeMode(int choice) { return choice == 1 ? AppCompatDelegate.MODE_NIGHT_NO : choice == 2 ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM; }
-    private static String normalizedLanguage(String language) { return "fa".equalsIgnoreCase(language) ? "fa" : "en"; }
-    private String activeResourceLanguage() {
-        if (Build.VERSION.SDK_INT >= 24) return normalizedLanguage(getResources().getConfiguration().getLocales().get(0).getLanguage());
-        return normalizedLanguage(getResources().getConfiguration().locale.getLanguage());
+   
+    private static String normalizedLanguage(String language) {
+        if (language == null) return "en";
+        String lower = language.toLowerCase(Locale.US);
+        if (lower.startsWith("zh")) {
+            if (lower.contains("tw") || lower.contains("hk") || lower.contains("mo") || lower.contains("hant")) {
+                return "zh-TW";
+            }
+            return "zh-CN";
+        }
+        if (lower.startsWith("fa")) return "fa";
+        if (lower.startsWith("ru")) return "ru";
+        if (lower.startsWith("es")) return "es";
+        return "en";
     }
+
+
+    private String activeResourceLanguage() {
+        Locale current = Build.VERSION.SDK_INT >= 24
+                ? getResources().getConfiguration().getLocales().get(0)
+                : getResources().getConfiguration().locale;
+        return normalizedLanguage(current.toLanguageTag());
+    }
+    private static int languageIndex(String language) {
+        String normalized = normalizedLanguage(language);
+        for (int i = 0; i < SUPPORTED_LANGUAGES.length; i++) {
+            if (SUPPORTED_LANGUAGES[i].equals(normalized)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+    
+
     private void applyLayoutDirection(String language) {
         int direction = "fa".equals(normalizedLanguage(language)) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR;
         if (binding != null) binding.getRoot().setLayoutDirection(direction);
