@@ -1,0 +1,5 @@
+<resources>
+    <string name="upload_label">↑ Отправлено</string>
+    <string name="download_label">↓ Получено</string>
+    <string name="ping_label">Пинг</string>
+</resources>
