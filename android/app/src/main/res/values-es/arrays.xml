@@ -1,0 +1,12 @@
+<resources>
+    <string-array name="protocol_labels"><item>MASQUE</item><item>WireGuard</item><item>gool / WIW</item><item>Conexión inteligente</item><item>MIM</item><item>WireGuard + Psiphon</item><item>gool + Psiphon</item><item>MASQUE + Psiphon</item><item>WireGuard + Tor</item><item>gool + Tor</item><item>MASQUE + Tor</item></string-array>
+    <string-array name="scan_labels"><item>Equilibrado</item><item>Turbo</item><item>Exhaustivo</item><item>Verificado</item><item>Verificación blindada</item></string-array>
+    <string-array name="transport_labels"><item>HTTP/3 (QUIC)</item><item>HTTP/2 (TCP)</item></string-array>
+    <string-array name="ip_labels"><item>IPv4 (recomendado)</item><item>IPv6</item><item>IPv4 + IPv6</item></string-array>
+    <string-array name="obfuscation_labels"><item>Cortafuegos (recomendado)</item><item>GFW</item><item>Equilibrada</item><item>Agresiva</item><item>Desactivada</item><item>Ligera</item></string-array>
+    <string-array name="theme_labels"><item>Predeterminado del sistema</item><item>Claro</item><item>Oscuro</item></string-array>
+    <string-array name="language_labels"><item>English</item><item>简体中文</item><item>繁體中文</item><item>فارسی</item><item>Русский</item><item>Español</item></string-array>
+    <string-array name="ech_labels"><item>Automático</item><item>Desactivado</item><item>Personalizado (base64)</item></string-array>
+    <string-array name="gool_mode_labels"><item>Gool sobre MASQUE</item><item>Gool clásico</item></string-array>
+    <string-array name="perf_profile_labels"><item>Automático</item><item>Bajo</item><item>Medio</item><item>Alto</item></string-array>
+</resources>
