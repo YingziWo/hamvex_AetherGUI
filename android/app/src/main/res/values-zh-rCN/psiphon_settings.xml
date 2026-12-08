@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="psiphon_topology_labels">
+        <item>关闭</item>
+        <item>仅 Psiphon（不可用）</item>
+        <item>Psiphon 链式转发</item>
+    </string-array>
+    <string-array name="psiphon_chain_transport_labels">
+        <item>自动</item>
+        <item>CDN（已阻断）</item>
+        <item>直连</item>
+    </string-array>
+    <string name="psiphon_topology_title">Psiphon 模式</string>
+    <string name="psiphon_topology_help">请在上方选择“协议 + Psiphon”组合，以通过 Psiphon 路由全部流量。</string>
+    <string name="psiphon_chain_transport_title">Psiphon 传输方式</string>
+    <string name="psiphon_chain_transport_help">“自动”由 Psiphon 自行选择；“直连”会避开域前置（Fronted）传输；CDN 已被阻断，因为未通过当前网络验证。</string>
+    <string name="psiphon_region_title">出口国家/地区</string>
+    <string name="psiphon_region_help">“自动”会挑选当前最佳可用出口，也可手动指定国家。手动模式支持输入任意两位国家代码。</string>
+    <string name="psiphon_region_automatic">自动</string>
+    <string name="psiphon_region_manual">手动</string>
+    <string name="psiphon_region_manual_title">国家代码</string>
+    <string name="psiphon_region_manual_help">两位字母代码，例如 DE、CA、NL 或 SE。</string>
+    <string name="psiphon_region_manual_valid">当 Psiphon 支持时，将从 %1$s 出口。</string>
+    <string name="psiphon_region_manual_code">手动：%1$s</string>
+    <string name="psiphon_region_auto_compact">🌐 自动</string>
+    <string name="psiphon_http_title">Psiphon HTTP 代理</string>
+    <string name="psiphon_http_help">当选择任意 Psiphon 协议时，HTTP 代理端口 1818 将自动通过 Psiphon 提供服务。</string>
+    <string name="psiphon_reverse_saved">Psiphon 反向模式（已保存；不可用）</string>
+    <string name="psiphon_available">Psiphon 链式自动与直连模式可用</string>
+    <string name="psiphon_none_available">Psiphon · 运行时验证尚未完成</string>
+</resources>
