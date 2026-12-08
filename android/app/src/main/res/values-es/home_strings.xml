@@ -1,0 +1,5 @@
+<resources>
+    <string name="upload_label">↑ Subida</string>
+    <string name="download_label">↓ Bajada</string>
+    <string name="ping_label">Ping</string>
+</resources>
