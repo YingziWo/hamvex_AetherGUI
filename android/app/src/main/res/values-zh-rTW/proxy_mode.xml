@@ -1,0 +1,6 @@
+<resources>
+    <string name="proxy_mode_summary">HTTP\n%1$s\n\nSOCKS5\n%2$s</string>
+    <string name="service_proxy_port_unavailable">%1$s 無法監聽 %2$s，該連接埠已被佔用或不可用。請關閉衝突的代理程式後重試。</string>
+    <string name="service_proxy_not_ready">代理尚未就緒，SOCKS5 %1$s 與 HTTP %2$s 必須同時可用。</string>
+    <string name="service_core_still_stopping">Aether 尚未完全停止，請等待代理連接埠關閉後再重新連線。</string>
+</resources>
