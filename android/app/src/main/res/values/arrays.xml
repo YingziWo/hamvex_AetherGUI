@@ -17,7 +17,7 @@
     <string-array name="ip_labels"><item>IPv4 (recommended)</item><item>IPv6</item><item>IPv4 + IPv6</item></string-array>
     <string-array name="obfuscation_labels"><item>Firewall (recommended)</item><item>GFW</item><item>Balanced</item><item>Aggressive</item><item>Off</item><item>Light</item></string-array>
     <string-array name="theme_labels"><item>System default</item><item>Light</item><item>Dark</item></string-array>
-    <string-array name="language_labels"><item>English</item><item>فارسی</item></string-array>
+    <string-array name="language_labels"><item>English</item><item>简体中文</item><item>繁體中文</item><item>فارسی</item><item>Русский</item><item>Español</item></string-array>
     <string-array name="ech_labels"><item>Auto</item><item>Off</item><item>Custom (base64)</item></string-array>
     <!-- dev.034: the two v2.3.0 Gool topologies. The array ORDER is the persisted storage
          contract for the "goolMode" preference: 0=Gool over MASQUE (the new-Core topology,
