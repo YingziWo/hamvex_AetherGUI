@@ -1,5 +1,0 @@
-<resources>
-    <string name="upload_label">↑ 上传流量</string>
-    <string name="download_label">↓ 下载流量</string>
-    <string name="ping_label">延迟</string>
-</resources>
