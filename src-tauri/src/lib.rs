@@ -3719,13 +3719,21 @@ async fn connection_test(settings: Settings) -> Result<String, String> {
         .await
         .map_err(display_err)
 }
-fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+fn tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let show = MenuItem::with_id(app, "show", "Show Aethon", true, None::<&str>)?;
     let connect = MenuItem::with_id(app, "connect", "Connect", true, None::<&str>)?;
     let disconnect = MenuItem::with_id(app, "disconnect", "Disconnect", true, None::<&str>)?;
+    let clean_quit = MenuItem::with_id(
+        app,
+        "clean_quit",
+        "Clean Exit (清除全部存档并退出)",
+        true,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Exit", true, None::<&str>)?;
-    Menu::with_items(app, &[&show, &connect, &disconnect, &quit])
+    Menu::with_items(app, &[&show, &connect, &disconnect, &clean_quit, &quit])
 }
+
 fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app
         .path()
@@ -3920,7 +3928,13 @@ pub fn run() {
                             let _ = teardown_connection(&app, p, r, relays).await;
                         });
                     }
-                    "quit" => {
+                      "clean_quit" => {
+                        let app_handle = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            perform_clean_exit(app_handle).await;
+                        });
+                    }
+                     "quit" => {
                         let app = app.clone();
                         let p = tray_process.clone();
                         let r = tray_routing.clone();
@@ -3930,7 +3944,7 @@ pub fn run() {
                             app.exit(0);
                         });
                     }
-                    _ => {}
+                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
                     if matches!(
@@ -3955,6 +3969,100 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Aethon");
+}
+
+async fn perform_clean_exit(app: AppHandle) {
+    // 1. 弹出原生二次确认框，防止用户手滑误删所有配置与缓存
+    #[cfg(windows)]
+    {
+        let confirmed = tauri::async_runtime::spawn_blocking(|| {
+            use std::os::windows::ffi::OsStrExt;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                MessageBoxW, IDYES, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+            };
+
+            let title: Vec<u16> = std::ffi::OsStr::new("Clean Exit / 全身而退")
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            let msg: Vec<u16> = std::ffi::OsStr::new(
+                "确定要执行“全身而退”吗？\n\n这将断开当前连接，并彻底删除本软件在系统中的所有配置、连接记录与缓存数据后退出。",
+            )
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+            let res = unsafe {
+                MessageBoxW(
+                    std::ptr::null_mut(),
+                    msg.as_ptr(),
+                    title.as_ptr(),
+                    MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND,
+                )
+            };
+            res == IDYES
+        })
+        .await
+        .unwrap_or(false);
+
+        if !confirmed {
+            return;
+        }
+    }
+
+    // 2. 停止所有后台任务、端口转发、虚拟网卡路由、核心进程及防火墙规则
+    if let Some(state) = app.try_state::<AppState>() {
+        state.session_epoch.fetch_add(1, Ordering::SeqCst);
+        state.process.cancel_background_work().await;
+        {
+            let mut tracker = state.time_tracker.lock().await;
+            tracker.on_disconnected(&connected_time::system_clock());
+        }
+        state.relays.stop().await;
+        let _ = state.routing.stop(&app).await;
+        let _ = state.process.stop().await;
+    }
+    let _ = configure_lan_firewall(false);
+
+    // 3. 动态获取当前独立 identifier 对应的 Roaming 和 Local 目录
+    let config_dir = app.path().app_config_dir().ok();
+    let local_dir = app.path().app_local_data_dir().ok();
+
+    // 4. 立即删除 Roaming 配置目录（settings.json 等）
+    if let Some(ref dir) = config_dir {
+        if dir.exists() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    // 5. 针对 Local 目录（含 WebView2 缓存、tor 缓存、时长记录等）：
+    // 先清理未被占用的文件，再启动静默后台进程等待当前 PID 退出后循环彻底抹除目录
+    if let Some(ref dir) = local_dir {
+        if dir.exists() {
+            let _ = std::fs::remove_dir_all(dir);
+
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                let dir_str = dir.to_string_lossy().replace('"', "");
+                let pid = std::process::id();
+
+                let cmd = format!(
+                    "for /L %i in (1,1,30) do (tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && ping 127.0.0.1 -n 1 -w 500 >nul || goto :clean) & \
+                     :clean & \
+                     for /L %j in (1,1,20) do (if not exist \"{dir_str}\" exit /b 0 & rmdir /s /q \"{dir_str}\" 2>nul & ping 127.0.0.1 -n 1 -w 500 >nul)"
+                );
+
+                let _ = std::process::Command::new("cmd.exe")
+                    .args(["/C", &cmd])
+                    .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+                    .spawn();
+            }
+        }
+    }
+
+    // 6. 正式退出应用
+    app.exit(0);
 }
 
 fn apply_compact_window_default(app: &AppHandle) {
