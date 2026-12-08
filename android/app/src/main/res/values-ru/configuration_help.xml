@@ -1,0 +1,17 @@
+<resources>
+    <string name="configuration_help_for">Справка: %1$s</string>
+    <string name="configuration_tools_title">Инструменты приватности</string>
+    <string name="configuration_tools_summary">Tor и Psiphon Chain добавляют отдельные прокси-уровни к выбранному туннелю. Psiphon Only работает без WARP. Эти параметры не являются отдельными протоколами WireGuard или Gool. Оставьте их выключенными, если они вам не нужны.</string>
+    <string name="configuration_mode_help">Режим VPN устройства защищает все приложения на телефоне. Режим прокси позволяет подключать совместимые приложения по отдельности.</string>
+    <string name="configuration_auto_recovery">Автовосстановление</string>
+    <string name="configuration_auto_recovery_help">Включите «Быстрое переподключение» в разделе «Производительность», чтобы связь автоматически восстанавливалась после временных сбоев. Местоположение никогда не влияет на разрешение подключения.</string>
+    <string name="configuration_psiphon_unavailable">Доступны режимы Psiphon Chain Auto и Direct. Psiphon Only: заблокирована начальная загрузка DNS. CDN: сбой тестов времени выполнения.</string>
+    <string name="configuration_psiphon_help">Psiphon Chain направляет трафик ядра через Psiphon. Транспорты Auto и Direct подтверждены нативными тестами (29 сент.). CDN заблокирован: 0 из 6 запросов успешно. Psiphon Only заблокирован: проблема начальной загрузки DNS не решена. Для стабильной работы используйте Chain в режиме Auto или Direct.</string>
+    <string name="privacy_tor_extensions_unavailable">Доступен SOCKS-прокси Tor. Расширенные функции Tor ожидают проверки жизненного цикла.</string>
+    <string name="privacy_tor_extensions_help">Базовый SOCKS-прокси Tor (127.0.0.1:1821) доступен. Расширенные функции (источники ретрансляторов, мосты, HTTP-прокси) требуют дополнительной проверки жизненного цикла и трафика перед активацией. Некоторые транспорты мостов подключаются вне VPN-туннеля.</string>
+    <string name="privacy_exit_unavailable">Контроль страны выхода · Недоступно</string>
+    <string name="privacy_exit_help">Ограничения по странам могут помешать WireGuard открыть локальный прокси из-за ошибки порядка запуска в ядре VPN, поэтому принудительная фильтрация отключена. Без ограничений допускается любая страна выхода, включая Иран.</string>
+    <string name="privacy_saved_blocked">Сохранённые параметры приватности могут быть недоступны. Psiphon Chain Auto/Direct работают. Psiphon Only/CDN, расширенный Tor и выбор страны выхода по-прежнему заблокированы. Отключите заблокированные параметры перед подключением.</string>
+    <string name="privacy_disable_unavailable">Отключить недоступные параметры приватности</string>
+    <string name="privacy_disable_confirmation">Отключить заблокированные функции приватности (Psiphon Only/CDN, дополнительные маршруты Tor, контроль страны выхода)? Рабочие функции (Psiphon Chain Auto/Direct, базовый Tor) и ваши сохранённые настройки будут сохранены.</string>
+</resources>
