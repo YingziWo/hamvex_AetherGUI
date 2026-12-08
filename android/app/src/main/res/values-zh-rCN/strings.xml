@@ -166,7 +166,6 @@
     <string name="service_aethon_protected">已通过 Aethon VPN 受保护</string>
     <string name="service_blocked">隧道已停止；故障保护模式仍阻断网络流量</string>
     <string name="service_blocked_notification">流量已阻断 - 请重连或断开</string>
-    <string name="service_gateway_verified">身份已就绪；正在寻找最佳网关</string>
     <string name="service_testing_gateways">正在测试可达网关</string>
     <string name="service_gateway_verified">网关已验证；正在建立加密隧道</string>
     <string name="service_reconnecting">连接已断开；正在恢复上次验证的路由</string>
