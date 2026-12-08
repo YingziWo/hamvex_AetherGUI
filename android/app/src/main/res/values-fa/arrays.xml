@@ -5,7 +5,7 @@
     <string-array name="ip_labels"><item>IPv4 (پیشنهادی)</item><item>IPv6</item><item>IPv4 + IPv6</item></string-array>
     <string-array name="obfuscation_labels"><item>فایروال (پیشنهادی)</item><item>GFW</item><item>متعادل</item><item>تهاجمی</item><item>خاموش</item><item>Light</item></string-array>
     <string-array name="theme_labels"><item>پیش‌فرض سیستم</item><item>روشن</item><item>تیره</item></string-array>
-    <string-array name="language_labels"><item>English</item><item>فارسی</item></string-array>
+    <string-array name="language_labels"><item>English</item><item>简体中文</item><item>繁體中文</item><item>فارسی</item><item>Русский</item><item>Español</item></string-array>
     <string-array name="ech_labels"><item>خودکار</item><item>خاموش</item><item>سفارشی (base64)</item></string-array>
     <!-- dev.034: دو توپولوژی Gool در Core نسخه ۲.۳.۰؛ ترتیب آرایه همان قرارداد ذخیره‌سازی
          اولویت «goolMode» است: ۰=Gool روی MASQUE (پیش‌فرض نسخه جدید)، ۱=Gool کلاسیک. -->
