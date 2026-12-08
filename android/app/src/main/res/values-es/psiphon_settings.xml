@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="psiphon_topology_labels">
+        <item>Desactivado</item>
+        <item>Solo Psiphon (no disponible)</item>
+        <item>Cadena Psiphon</item>
+    </string-array>
+    <string-array name="psiphon_chain_transport_labels">
+        <item>Automático</item>
+        <item>CDN (bloqueado)</item>
+        <item>Directo</item>
+    </string-array>
+    <string name="psiphon_topology_title">Modo Psiphon</string>
+    <string name="psiphon_topology_help">Selecciona arriba una combinación de Protocolo + Psiphon para enrutar todo el tráfico a través de Psiphon.</string>
+    <string name="psiphon_chain_transport_title">Transporte Psiphon</string>
+    <string name="psiphon_chain_transport_help">Automático deja elegir a Psiphon. Directo evita transportes con fronting. CDN está bloqueado: falló la validación en esta red.</string>
+    <string name="psiphon_region_title">País de salida</string>
+    <string name="psiphon_region_help">Automático elige la mejor salida disponible, o selecciona un país. Manual acepta cualquier código de país de dos letras.</string>
+    <string name="psiphon_region_automatic">Automático</string>
+    <string name="psiphon_region_manual">Manual</string>
+    <string name="psiphon_region_manual_title">Código de país</string>
+    <string name="psiphon_region_manual_help">Dos letras, por ejemplo DE, CA, NL o SE.</string>
+    <string name="psiphon_region_manual_valid">Saldrá desde %1$s cuando Psiphon lo admita.</string>
+    <string name="psiphon_region_manual_code">Manual: %1$s</string>
+    <string name="psiphon_region_auto_compact">🌐 AUTO</string>
+    <string name="psiphon_http_title">Proxy HTTP de Psiphon</string>
+    <string name="psiphon_http_help">El puerto de proxy HTTP 1818 se sirve automáticamente a través de Psiphon cuando se selecciona un protocolo con Psiphon.</string>
+    <string name="psiphon_reverse_saved">Psiphon inverso (guardado; no disponible)</string>
+    <string name="psiphon_available">Psiphon Chain Automático y Directo disponibles</string>
+    <string name="psiphon_none_available">Psiphon · Validación en tiempo de ejecución incompleta</string>
+</resources>
