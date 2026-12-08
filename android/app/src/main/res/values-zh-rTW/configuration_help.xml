@@ -1,0 +1,17 @@
+<resources>
+    <string name="configuration_help_for">說明：%1$s</string>
+    <string name="configuration_tools_title">隱私連線工具</string>
+    <string name="configuration_tools_summary">Tor 與 Psiphon Chain 會為所選隧道疊加獨立的代理層；Psiphon Only 則不經過 WARP 直接執行。這些選項並非額外的 WireGuard 或 Gool 協定。除非確實需要，否則請保持關閉。</string>
+    <string name="configuration_mode_help">裝置 VPN 模式可保護本機上的所有應用程式；代理模式則允許您為相容的應用程式單獨建立連線。</string>
+    <string name="configuration_auto_recovery">自動恢復</string>
+    <string name="configuration_auto_recovery_help">在「效能」設定中開啟「快速重新連線」，即可在發生暫時性網路故障後自動恢復連線。地理位置絕不會決定連線是否被接受。</string>
+    <string name="configuration_psiphon_unavailable">Psiphon Chain（自動與直連）可用。Psiphon Only：DNS 引導受阻。CDN：執行階段測試未通過。</string>
+    <string name="configuration_psiphon_help">Psiphon Chain 會將核心流量經由 Psiphon 路由。自動（Auto）與直連（Direct）傳輸方式已透過原生測試驗證（9 月 29 日）。CDN 已阻斷：0/6 項請求成功。Psiphon Only 已阻斷：DNS 引導問題尚未解決。請使用 Chain 搭配 Auto 或 Direct 以獲得可用的 Psiphon 功能。</string>
+    <string name="privacy_tor_extensions_unavailable">Tor SOCKS 代理可用。Tor 擴充功能仍在等待生命週期驗證。</string>
+    <string name="privacy_tor_extensions_help">基礎 Tor SOCKS 代理（127.0.0.1:1821）目前可用。擴充功能（中繼來源、橋接器、HTTP 代理）在啟用前仍需完成額外的生命週期與流量驗證。部分橋接器傳輸會繞過 VPN 隧道直接連線。</string>
+    <string name="privacy_exit_unavailable">出口位置控制 · 不可用</string>
+    <string name="privacy_exit_help">由於 VPN 核心存在啟動順序問題，啟用國家/地區限制可能會阻止 WireGuard 開啟其本機代理，因此該限制保持關閉。未設限制時，包括伊朗在內的任何出口國家/地區均可正常使用。</string>
+    <string name="privacy_saved_blocked">已儲存的部分隱私選項可能不可用。Psiphon Chain（自動/直連）可正常運作；Psiphon Only/CDN、Tor 擴充功能及出口位置控制仍處於受阻狀態。請在連線前關閉受阻選項。</string>
+    <string name="privacy_disable_unavailable">關閉不可用的隱私選項</string>
+    <string name="privacy_disable_confirmation">確定要關閉受阻的隱私功能（Psiphon Only/CDN、額外 Tor 路徑、出口位置控制）嗎？可用的功能（Psiphon Chain 自動/直連、基礎 Tor）以及您的其餘已儲存設定將會保留。</string>
+</resources>
