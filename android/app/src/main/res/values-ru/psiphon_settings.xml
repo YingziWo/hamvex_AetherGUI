@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="psiphon_topology_labels">
+        <item>Выкл.</item>
+        <item>Только Psiphon (недоступно)</item>
+        <item>Цепочка Psiphon</item>
+    </string-array>
+    <string-array name="psiphon_chain_transport_labels">
+        <item>Авто</item>
+        <item>CDN (заблокировано)</item>
+        <item>Прямой</item>
+    </string-array>
+    <string name="psiphon_topology_title">Режим Psiphon</string>
+    <string name="psiphon_topology_help">Выберите выше комбинацию «Протокол + Psiphon», чтобы направить весь трафик через Psiphon.</string>
+    <string name="psiphon_chain_transport_title">Транспорт Psiphon</string>
+    <string name="psiphon_chain_transport_help">«Авто» позволяет Psiphon выбрать метод; «Прямой» избегает транспортов с фронтингом; CDN заблокирован, так как не прошёл проверку в этой сети.</string>
+    <string name="psiphon_region_title">Страна выхода</string>
+    <string name="psiphon_region_help">«Автоматически» выбирает лучший доступный выход, или выберите страну вручную. Ручной ввод принимает любой двухбуквенный код страны.</string>
+    <string name="psiphon_region_automatic">Автоматически</string>
+    <string name="psiphon_region_manual">Вручную</string>
+    <string name="psiphon_region_manual_title">Код страны</string>
+    <string name="psiphon_region_manual_help">Две буквы, например DE, CA, NL или SE.</string>
+    <string name="psiphon_region_manual_valid">Выход будет через %1$s, если Psiphon поддерживает эту страну.</string>
+    <string name="psiphon_region_manual_code">Вручную: %1$s</string>
+    <string name="psiphon_region_auto_compact">🌐 АВТО</string>
+    <string name="psiphon_http_title">HTTP-прокси Psiphon</string>
+    <string name="psiphon_http_help">Порт HTTP-прокси 1818 автоматически обслуживается через Psiphon при выборе протокола с Psiphon.</string>
+    <string name="psiphon_reverse_saved">Обратный Psiphon (сохранено; недоступно)</string>
+    <string name="psiphon_available">Доступны режимы цепочки Psiphon: Авто и Прямой</string>
+    <string name="psiphon_none_available">Psiphon · Проверка во время выполнения не завершена</string>
+</resources>
