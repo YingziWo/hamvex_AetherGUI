@@ -1,0 +1,12 @@
+<resources>
+    <string-array name="protocol_labels"><item>MASQUE</item><item>WireGuard</item><item>gool / WIW</item><item>智慧連線</item><item>MIM</item><item>WireGuard + Psiphon</item><item>gool + Psiphon</item><item>MASQUE + Psiphon</item><item>WireGuard + Tor</item><item>gool + Tor</item><item>MASQUE + Tor</item></string-array>
+    <string-array name="scan_labels"><item>均衡</item><item>極速</item><item>深度</item><item>已驗證</item><item>嚴格驗證</item></string-array>
+    <string-array name="transport_labels"><item>HTTP/3 (QUIC)</item><item>HTTP/2 (TCP)</item></string-array>
+    <string-array name="ip_labels"><item>IPv4（推薦）</item><item>IPv6</item><item>IPv4 + IPv6</item></string-array>
+    <string-array name="obfuscation_labels"><item>防火牆（推薦）</item><item>GFW</item><item>均衡</item><item>強力</item><item>關閉</item><item>輕度</item></string-array>
+    <string-array name="theme_labels"><item>跟隨系統</item><item>淺色</item><item>深色</item></string-array>
+    <string-array name="language_labels"><item>English</item><item>简体中文</item><item>繁體中文</item><item>فارسی</item><item>Русский</item><item>Español</item></string-array>
+    <string-array name="ech_labels"><item>自動</item><item>關閉</item><item>自訂 (base64)</item></string-array>
+    <string-array name="gool_mode_labels"><item>基於 MASQUE 的 Gool</item><item>經典 Gool</item></string-array>
+    <string-array name="perf_profile_labels"><item>自動</item><item>低</item><item>中</item><item>高</item></string-array>
+</resources>
