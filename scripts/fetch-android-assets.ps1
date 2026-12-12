@@ -204,3 +204,47 @@ finally {
         Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
     }
 }
+# ==========================================
+# 额外拉取锁定版本的 Mihomo Android 三架构核心 (libmihomo.so)
+# ==========================================
+$MIHOMO_VERSION = "v1.19.33"
+$mihomoJniRoot = Join-Path $PSScriptRoot "..\android\app\src\main\jniLibs"
+$mihomoTempDir = Join-Path ([System.IO.Path]::GetTempPath()) "mihomo-android-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Force -Path $mihomoTempDir | Out-Null
+
+$mihomoMap = @{
+    "armeabi-v7a" = "mihomo-android-armv7-$MIHOMO_VERSION.gz"
+    "arm64-v8a"   = "mihomo-android-arm64-v8a-$MIHOMO_VERSION.gz"
+    "x86_64"      = "mihomo-android-amd64-compatible-$MIHOMO_VERSION.gz"
+}
+$gh1 = "https://"
+$gh2 = "github.com"
+
+try {
+    foreach ($abi in $mihomoMap.Keys) {
+        $gzName = $mihomoMap[$abi]
+        $gh3 = "/MetaCubeX/mihomo/releases/download/$MIHOMO_VERSION/$gzName"
+        $dlUrl = "$gh1$gh2$gh3"
+        $gzFile = Join-Path $mihomoTempDir $gzName
+        Write-Host "Downloading Mihomo $MIHOMO_VERSION for $abi ($gzName)..."
+        Invoke-WebRequest -UseBasicParsing -Uri $dlUrl -OutFile $gzFile
+
+        $abiOutDir = Join-Path $mihomoJniRoot $abi
+        New-Item -ItemType Directory -Force -Path $abiOutDir | Out-Null
+        $soDest = Join-Path $abiOutDir "libmihomo.so"
+
+        $inStream = [System.IO.File]::OpenRead($gzFile)
+        $gzipStream = New-Object System.IO.Compression.GZipStream($inStream, [System.IO.Compression.CompressionMode]::Decompress)
+        $outStream = [System.IO.File]::Create($soDest)
+        try {
+            $gzipStream.CopyTo($outStream)
+        } finally {
+            $outStream.Dispose()
+            $gzipStream.Dispose()
+            $inStream.Dispose()
+        }
+        Write-Host "Prepared Mihomo Android binary at $soDest"
+    }
+} finally {
+    if (Test-Path -LiteralPath $mihomoTempDir) { Remove-Item -LiteralPath $mihomoTempDir -Recurse -Force }
+}
