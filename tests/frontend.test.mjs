@@ -547,7 +547,7 @@ test('split tunneling: app picker with search, system apps, protection, missing 
   assert.doesNotMatch(app, /selected\.delete\(\)/);
   // Aethon-protective executables are never selectable.
   assert.match(lib, /fn is_protected_executable/);
-  assert.match(lib, /"aether\.exe" \| "aethon\.exe" \| "xray\.exe" \| "mihomo\.exe" \| "openvpn\.exe" \| "psiphon-tunnel-core\.exe" \| "lyrebird\.exe"/);
+assert.match(lib, /"aether\.exe"\s*\|\s*"aethon\.exe"\s*\|\s*"xray\.exe"\s*\|\s*"mihomo\.exe"\s*\|\s*"openvpn\.exe"\s*\|\s*"psiphon-tunnel-core\.exe"\s*\|\s*"lyrebird\.exe"/);
   // Missing/uninstalled apps render gracefully.
   assert.match(app, /split\.missing/);
   assert.match(app, /missing:true/);
