@@ -208,7 +208,7 @@ finally {
 # 额外拉取锁定版本的 Mihomo Android 三架构核心 (libmihomo.so)
 # ==========================================
 $MIHOMO_VERSION = "v1.19.33"
-$mihomoJniRoot = Join-Path $PSScriptRoot "..\android\app\src\main\jniLibs"
+$mihomoJniRoot = Join-Path $PSScriptRoot "..\android\app\src\main\extraJniLibs"
 $mihomoTempDir = Join-Path ([System.IO.Path]::GetTempPath()) "mihomo-android-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force -Path $mihomoTempDir | Out-Null
 
