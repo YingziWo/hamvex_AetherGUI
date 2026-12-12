@@ -50,12 +50,13 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
     read('../src/app.js'), read('../src-tauri/src/protocol.rs'), read('../src-tauri/src/settings.rs'), read('../src-tauri/src/lib.rs')
   ]);
   // Frontend display order mirrors the backend canonical order (asserted at runtime too).
-  assert.match(app, /PROTOCOL_DISPLAY_ORDER ?= ?\['smart','masque','wg','gool','mim','masque\+psiphon','wg\+psiphon','gool\+psiphon','masque\+tor','wg\+tor','gool\+tor'\]/);
-  assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 11\]/);
-  assert.match(protocol, /pub const PROTOCOLS: \[&str; 11\]/);
-  // Exactly six combined entries in the storage contract (3 psiphon + 3 tor).
-  const storage = protocol.match(/pub const PROTOCOLS: \[&str; 11\] = \[([\s\S]*?)\];/)[1];
-  assert.equal((storage.match(/"[a-z]+\+(?:psiphon|tor)"/g) || []).length, 6);
+  assert.match(app, /PROTOCOL_DISPLAY_ORDER ?= ?\['smart','masque','wg','gool','mim','mihomo','awg','openvpn','masque\+psiphon','wg\+psiphon','gool\+psiphon','awg\+psiphon','masque\+tor','wg\+tor','gool\+tor','awg\+openvpn','masque\+openvpn'\]/);
+  assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 17\]/);
+  assert.match(protocol, /pub const PROTOCOLS: \[&str; 17\]/);
+  // Exactly nine combined entries in the storage contract (4 psiphon + 3 tor + 2 openvpn).
+  const storage = protocol.match(/pub const PROTOCOLS: \[&str; 17\] = \[([\s\S]*?)\];/)[1];
+  assert.equal((storage.match(/"[a-z]+\+(?:psiphon|tor|openvpn)"/g) || []).length, 9);
+
   // Default: WireGuard + Psiphon (Android dev.020 CHANGE 1).
   assert.match(protocol, /pub const DEFAULT_PROTOCOL: &str = "wg\+psiphon"/);
   assert.match(settings, /protocol: protocol::DEFAULT_PROTOCOL\.into\(\)/);
@@ -409,7 +410,7 @@ test('Psiphon/Tor UI presence with proxy-mode filtering that preserves saved pre
   for (const id of ['psiphonTransport', 'psiphonTransportField', 'psiphonLocation', 'psiphonLocationField']) assert.match(html, new RegExp(`id="${id}"`));
   // Combined entries hidden in proxy mode; saved preferences preserved.
   assert.match(app, /const proxyMode=segmentValue\('connectionMode'\)==='manual'/);
-  assert.match(app, /o\.hidden=proxyMode&&\(o\.value\.endsWith\('\+psiphon'\)\|\|o\.value\.endsWith\('\+tor'\)\)/);
+  assert.match(app, /o\.hidden=proxyMode&&\(o\.value\.endsWith\('\+psiphon'\)\|\|o\.value\.endsWith\('\+tor'\)\|\|o\.value\.endsWith\('\+openvpn'\)\)/);
   // Conditional rows refresh immediately on protocol change (no stale rows).
   assert.match(app, /\$\('psiphonTransportField'\)\.classList\.toggle\('hidden',chain!=='psiphon'\)/);
   assert.match(app, /\$\('psiphonLocationField'\)\.classList\.toggle\('hidden',chain!=='psiphon'\)/);
@@ -546,7 +547,7 @@ test('split tunneling: app picker with search, system apps, protection, missing 
   assert.doesNotMatch(app, /selected\.delete\(\)/);
   // Aethon-protective executables are never selectable.
   assert.match(lib, /fn is_protected_executable/);
-  assert.match(lib, /"aether\.exe" \| "aethon\.exe" \| "xray\.exe" \| "psiphon-tunnel-core\.exe" \| "lyrebird\.exe"/);
+  assert.match(lib, /"aether\.exe" \| "aethon\.exe" \| "xray\.exe" \| "mihomo\.exe" \| "openvpn\.exe" \| "psiphon-tunnel-core\.exe" \| "lyrebird\.exe"/);
   // Missing/uninstalled apps render gracefully.
   assert.match(app, /split\.missing/);
   assert.match(app, /missing:true/);
