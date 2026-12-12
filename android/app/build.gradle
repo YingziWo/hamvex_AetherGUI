@@ -91,7 +91,7 @@ android {
     }
     buildFeatures { viewBinding true; buildConfig true }
     sourceSets { main { assets.srcDirs += ['../../third-party'] } }
-    if (nativeInput) sourceSets.main.jniLibs.srcDirs = [file(nativeInput), file('src/main/jniLibs')]
+    if (nativeInput) sourceSets.main.jniLibs.srcDirs = [file(nativeInput), file('src/main/extraJniLibs')]
     splits { abi { enable true; reset(); include 'armeabi-v7a', 'arm64-v8a', 'x86_64'; universalApk true } }
 }
 
