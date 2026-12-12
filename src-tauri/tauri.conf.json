@@ -1,5 +1,5 @@
 {
-    "$schema": "https://schema.tauri.app/config/2",
+    "$schema": "https://tauri.app/config/2",
     "productName": "Aethon",
     "version": "2.2.0",
     "identifier": "io.github.hamvex.aether-gui-multilang",
@@ -39,14 +39,16 @@
         "longDescription": "Connect Windows through Aether with built-in TUN routing, DNS protection, recovery, and no companion proxy application.",
         "externalBin": [
             "binaries/aether",
-            "binaries/xray"
+            "binaries/xray",
+            "binaries/mihomo"
         ],
         "resources": [
             "../third-party/xray-LICENSE.txt",
             "../third-party/wintun-LICENSE.txt",
             "binaries/wintun.dll",
             "binaries/pt/psiphon-tunnel-core.exe",
-            "binaries/pt/lyrebird.exe"
+            "binaries/pt/lyrebird.exe",
+            "binaries/openvpn/*"
         ],
         "icon": [
             "icons/32x32.png",
