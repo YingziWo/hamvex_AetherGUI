@@ -71,6 +71,10 @@ jobs:
         run: npm run fetch:core
       - name: Fetch and verify routing engine
         run: npm run fetch:routing
+      - name: Fetch Mihomo and OpenVPN cores
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run fetch:extra
       - name: Test frontend
         run: npm test
       # Runs after the sidecars are fetched and before anything is built, because it is
@@ -227,6 +231,10 @@ jobs:
           Copy-Item src-tauri/binaries/aether-x86_64-pc-windows-msvc.exe portable/aether.exe
           Copy-Item src-tauri/binaries/xray-x86_64-pc-windows-msvc.exe portable/xray.exe
           Copy-Item src-tauri/binaries/wintun.dll portable/wintun.dll
+          Copy-Item src-tauri/binaries/mihomo-x86_64-pc-windows-msvc.exe portable/mihomo.exe
+          if (Test-Path "src-tauri/binaries/openvpn") {
+            Copy-Item "src-tauri/binaries/openvpn" "portable/openvpn" -Recurse -Force
+          }
           # 【新增】补齐便携版的 pt 传输插件目录（包含 psiphon-tunnel-core.exe 和 lyrebird.exe）
           if (Test-Path "src-tauri/binaries/pt") {
             Copy-Item "src-tauri/binaries/pt" "portable/pt" -Recurse -Force
