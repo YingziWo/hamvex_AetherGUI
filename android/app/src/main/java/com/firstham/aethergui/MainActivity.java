@@ -536,7 +536,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void updateModeUi() {
         String mode = preferences.getString("mode", "vpn");
-        int stored = Math.max(0, Math.min(4, storedProtocolIndex()));
+        int stored = Math.max(0, Math.min(13, storedProtocolIndex()));
         boolean smart = stored == ProtocolOrder.SMART;
         Map<String, Object> values = CoreSettings.values(preferences.getAll());
         boolean combined = "chain".equals(CoreSettings.string(values, "psiphonMode"));
@@ -592,6 +592,7 @@ public final class MainActivity extends AppCompatActivity {
         if (torChain && smart) {
             preferences.edit().putString("torMode", "side").apply();
         }
+        updateExtraConfigBoxes(stored);
         updateHomeLocationUi();
     }
 
@@ -809,7 +810,7 @@ public final class MainActivity extends AppCompatActivity {
 
     /** Dropdown index for the saved state: the combined entry when Chain is active. */
     private int displayedProtocolIndex() {
-        int base = Math.max(0, Math.min(10, preferences.getInt("protocol", ConnectionDefaults.PROTOCOL_INDEX)));
+        int base = Math.max(0, Math.min(13, preferences.getInt("protocol", ConnectionDefaults.PROTOCOL_INDEX)));
         Map<String, Object> values = CoreSettings.values(preferences.getAll());
         if (TorChainRouting.chainActive(values)) return TorChainRouting.combinedTorProtocolIndex(base);
         if ("chain".equals(CoreSettings.string(values, "psiphonMode")) && (base == 0 || base == 1 || base == 2))
@@ -1236,8 +1237,61 @@ public final class MainActivity extends AppCompatActivity {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/hamvex"))); }
         catch (ActivityNotFoundException ignored) { Toast.makeText(this, R.string.telegram_fallback, Toast.LENGTH_SHORT).show(); }
     }
+    private com.google.android.material.textfield.TextInputLayout extraConfigBoxLayout;
+    private com.google.android.material.textfield.TextInputEditText extraConfigEditText;
+    private String activeExtraConfigKey = "";
+
+    private void updateExtraConfigBoxes(int storedProtocol) {
+        if (binding == null) return;
+        String key = "";
+        String hint = "";
+        if (storedProtocol == ProtocolOrder.MIHOMO) {
+            key = "mihomoConfig";
+            hint = "Mihomo / Clash YAML Config (must contain proxies:)";
+        } else if (storedProtocol == ProtocolOrder.AWG || storedProtocol == ProtocolOrder.AWG_PSIPHON) {
+            key = "awgConfig";
+            hint = "AmneziaWG (.conf) Config";
+        }
+        if (key.isEmpty()) {
+            if (extraConfigBoxLayout != null) extraConfigBoxLayout.setVisibility(View.GONE);
+            activeExtraConfigKey = "";
+            return;
+        }
+        if (extraConfigBoxLayout == null && binding.protocolLayout.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup parent = (android.view.ViewGroup) binding.protocolLayout.getParent();
+            int idx = parent.indexOfChild(binding.protocolLayout);
+            extraConfigBoxLayout = new com.google.android.material.textfield.TextInputLayout(this);
+            extraConfigBoxLayout.setBoxBackgroundMode(com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE);
+            extraConfigEditText = new com.google.android.material.textfield.TextInputEditText(extraConfigBoxLayout.getContext());
+            extraConfigEditText.setMinLines(4);
+            extraConfigEditText.setMaxLines(8);
+            extraConfigEditText.setTextSize(12f);
+            extraConfigEditText.setTypeface(android.graphics.Typeface.MONOSPACE);
+            extraConfigEditText.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+            extraConfigEditText.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    if (!activeExtraConfigKey.isEmpty() && preferences != null) {
+                        preferences.edit().putString(activeExtraConfigKey, s == null ? "" : s.toString()).apply();
+                    }
+                }
+            });
+            extraConfigBoxLayout.addView(extraConfigEditText);
+            parent.addView(extraConfigBoxLayout, idx + 1);
+        }
+        if (extraConfigBoxLayout != null) {
+            extraConfigBoxLayout.setVisibility(View.VISIBLE);
+            extraConfigBoxLayout.setHint(hint);
+            if (!key.equals(activeExtraConfigKey)) {
+                activeExtraConfigKey = key;
+                extraConfigEditText.setText(preferences.getString(key, ""));
+            }
+        }
+    }
+
     private int selectedIndex(MaterialAutoCompleteTextView view) { Object tag = view.getTag(); return tag instanceof Integer ? (Integer) tag : 0; }
-    private String protocolLabel(String protocol) { if ("wg".equals(protocol)) return "WireGuard"; if ("gool".equals(protocol)) return "Gool"; if ("mim".equals(protocol)) return "MASQUE-in-MASQUE"; if ("masque".equals(protocol)) return "MASQUE"; return protocol; }
+    private String protocolLabel(String protocol) { if ("wg".equals(protocol)) return "WireGuard"; if ("gool".equals(protocol)) return "Gool"; if ("mim".equals(protocol)) return "MASQUE-in-MASQUE"; if ("masque".equals(protocol)) return "MASQUE"; if ("mihomo".equals(protocol)) return "Mihomo"; if ("awg".equals(protocol)) return "AmneziaWG"; if ("awg+psiphon".equals(protocol)) return "AWG + Psiphon"; return protocol; }
     private static String safe(String value) { return value == null ? "" : value; }
     private String text(com.google.android.material.textfield.TextInputEditText view) { return view.getText() == null ? "" : view.getText().toString().trim(); }
     private boolean validSocks(String value) { int split = value.lastIndexOf(':'); if (split <= 0) return false; try { int port = Integer.parseInt(value.substring(split + 1)); return port > 0 && port <= 65535; } catch (Exception ignored) { return false; } }
