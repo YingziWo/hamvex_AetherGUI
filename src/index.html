@@ -26,6 +26,8 @@
       body[data-theme="system"] .accordion-section.open .accordion-header { background:#eef4fa; }
       body[data-theme="system"] .time-value { color:#7C6FE8; }
     }
+.config-textarea { width:100%; min-height:92px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--surface2); color:inherit; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:11.5px; line-height:1.45; resize:vertical; box-sizing:border-box; }
+
   </style>
   <script type="module" src="app.js"></script>
 </head>
@@ -137,6 +139,19 @@
             <select id="psiphonLocation"></select>
           </div>
           <label id="peerField" for="peer" data-i18n="config.endpoint">Custom Endpoint</label><input id="peer" placeholder="Automatic" spellcheck="false">
+        <div id="mihomoConfigField" class="field hidden">
+          <label for="mihomoConfig">Mihomo / Clash YAML Config</label>
+          <textarea id="mihomoConfig" class="config-textarea" placeholder="Paste full Clash/Mihomo YAML (must contain proxies:)..." spellcheck="false"></textarea>
+        </div>
+        <div id="awgConfigField" class="field hidden">
+          <label for="awgConfig">AmneziaWG (.conf) Config</label>
+          <textarea id="awgConfig" class="config-textarea" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820" spellcheck="false"></textarea>
+        </div>
+        <div id="ovpnConfigField" class="field hidden">
+          <label for="ovpnConfig">OpenVPN / VPNGate (.ovpn) Config</label>
+          <textarea id="ovpnConfig" class="config-textarea" placeholder="Paste .ovpn profile content here..." spellcheck="false"></textarea>
+        </div>
+
         </section>
         <section class="section-block switches">
           <label class="switch-row"><span><b data-i18n="config.lan">Connection from LAN</b><small data-i18n="config.lanHelp">Allow trusted private-network devices to use Aethon</small></span><input id="allowRemoteListener" type="checkbox"></label>
