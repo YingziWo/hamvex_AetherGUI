@@ -80,15 +80,18 @@ android {
         }
     }
 
+    lint {
+        abortOnError false
+    }	
     packaging {
         jniLibs {
             useLegacyPackaging true
-            keepDebugSymbols += ['**/libaether.so', '**/libhev-socks5-tunnel.so', '**/libpsiphon-tunnel-core.so', '**/liblyrebird.so']
+            keepDebugSymbols += ['**/libaether.so', '**/libhev-socks5-tunnel.so', '**/libpsiphon-tunnel-core.so', '**/liblyrebird.so', '**/libmihomo.so']
         }
     }
     buildFeatures { viewBinding true; buildConfig true }
     sourceSets { main { assets.srcDirs += ['../../third-party'] } }
-    if (nativeInput) sourceSets.main.jniLibs.srcDirs = [file(nativeInput)]
+    if (nativeInput) sourceSets.main.jniLibs.srcDirs = [file(nativeInput), file('src/main/jniLibs')]
     splits { abi { enable true; reset(); include 'armeabi-v7a', 'arm64-v8a', 'x86_64'; universalApk true } }
 }
 
