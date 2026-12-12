@@ -86,7 +86,7 @@ function syncProtocol(){
   const protocol=$('protocol').value||settings.protocol;
   // Combined privacy entries are chain-mode features; hidden (not lost) in Proxy mode.
   const proxyMode=segmentValue('connectionMode')==='manual';
-  [...$('protocol').options].forEach(o=>{o.hidden=proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor'))});
+  [...$('protocol').options].forEach(o=>{o.hidden=proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor'))});[...$('protocol').options].forEach(o=>{o.hidden=proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor')||o.value.endsWith('+openvpn'))});
   if(proxyMode&&privacyChain(protocol)==='none'&&![...$('protocol').options].find(o=>o.value===protocol&&!o.hidden)){$('protocol').value='smart'}
   // MASQUE connection method: visible where the finalized Android mapping applies.
   const masqueLike=masqueTransportApplicable(protocol);
