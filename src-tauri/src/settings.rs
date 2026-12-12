@@ -97,6 +97,13 @@ pub struct Settings {
     pub wg_no_profile_retry: bool,
     pub route_sniff: bool,
     pub route_sniff_ms: u64,
+    #[serde(default)]
+    pub mihomo_config: String,
+    #[serde(default)]
+    pub awg_config: String,
+    #[serde(default)]
+    pub ovpn_config: String,
+
 }
 
 fn default_automatic_updates() -> bool {
@@ -176,6 +183,10 @@ impl Default for Settings {
             wg_no_profile_retry: false,
             route_sniff: true,
             route_sniff_ms: 400,
+            mihomo_config: String::new(),
+            awg_config: String::new(),
+            ovpn_config: String::new(),
+
         }
     }
 }
@@ -221,20 +232,21 @@ impl Settings {
         // Chain participation is protocol-owned (Android dev.019): keep the old carrier fields
         // consistent so no stale chain state can ever reject a connect (the dev.018 Android
         // defect class). Writing them here makes every protocol switch atomic.
-        match privacy_chain(&self.protocol) {
-            PrivacyChain::Psiphon => {
-                self.psiphon_chain_enabled = true;
-                self.tor_chain_enabled = false;
-            }
-            PrivacyChain::Tor => {
-                self.psiphon_chain_enabled = false;
-                self.tor_chain_enabled = true;
-            }
-            PrivacyChain::None => {
-                self.psiphon_chain_enabled = false;
-                self.tor_chain_enabled = false;
-            }
-        }
+      match privacy_chain(&self.protocol) {
+          PrivacyChain::Psiphon => {
+              self.psiphon_chain_enabled = true;
+              self.tor_chain_enabled = false;
+          }
+          PrivacyChain::Tor => {
+              self.psiphon_chain_enabled = false;
+              self.tor_chain_enabled = true;
+          }
+          PrivacyChain::OpenVpn | PrivacyChain::None => {
+              self.psiphon_chain_enabled = false;
+              self.tor_chain_enabled = false;
+          }
+      }
+
         if !["auto", "direct"].contains(&self.psiphon_transport.as_str()) {
             self.psiphon_transport = "auto".into();
         }
