@@ -1614,6 +1614,11 @@ public final class AetherVpnService extends VpnService {
 
     private void startAether(Intent request, long startingSession) throws Exception {
         if (stopping || generation.get() != startingSession) throw new InterruptedException("Core startup was cancelled");
+     String reqProto = value(request, "protocol", ConnectionDefaults.PROTOCOL);
+     if (MihomoAndroidRunner.usesMihomo(reqProto)) {
+         startMihomoCore(request, startingSession, reqProto);
+         return;
+     }
         File executable = new File(getApplicationInfo().nativeLibraryDir, "libaether.so");
         if (!executable.isFile()) throw new IllegalStateException("Aether core is missing for this device architecture");
 
@@ -3195,6 +3200,45 @@ public final class AetherVpnService extends VpnService {
     private void updateNotification(String text) {
         getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(text, true));
     }
+
+    private void startMihomoCore(Intent request, long startingSession, String protocol) throws Exception {
+        File mihomoBin = new File(getApplicationInfo().nativeLibraryDir, "libmihomo.so");
+        if (!mihomoBin.isFile()) throw new IllegalStateException("Mihomo core (libmihomo.so) is missing for this device");
+        String socks = value(request, "socks", ProxyMode.VPN_SOCKS_DEFAULT);
+        boolean isChain = "awg+psiphon".equals(protocol);
+        String bindSocks = isChain ? "127.0.0.1:18193" : socks;
+        if (isChain) request.putExtra("socks", PrivacyRuntimeConfig.PSIPHON_SOCKS);
+
+       reapOrphanedCores();
+       awaitSocksPortReleased(bindSocks);
+       File cfg = MihomoAndroidRunner.prepareConfig(this, request, bindSocks,
+             ProxyMode.enabled(value(request, "connectionMode", "vpn")) ? 1818 : null);
+
+       ProcessBuilder pb = new ProcessBuilder(mihomoBin.getAbsolutePath(), "-d", cfg.getParent(), "-f", cfg.getAbsolutePath());
+       pb.directory(cfg.getParentFile());
+       pb.redirectErrorStream(true);
+
+       Map<String, Object> coreSettings = ProxyMode.settings(value(request, "connectionMode", "vpn"), AndroidCoreSettings.fromIntent(request));
+       RuntimeTrafficPlan.Announcements announcements = new RuntimeTrafficPlan.Announcements(coreSettings, value(request, "socks", socks));
+       Process proc;
+       synchronized (runtimeLock) {
+           if (stopping || generation.get() != startingSession) throw new InterruptedException("Startup cancelled");
+           proc = pb.start();
+           aetherProcess = proc;
+           privacyAnnouncements = announcements;
+           readinessTrace.clear();
+       }
+      proc.getOutputStream().close();
+      Thread t = new Thread(() -> {
+         try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+             String line;
+             while ((line = r.readLine()) != null) sendLog("[Mihomo] " + line);
+         } catch (Exception ignored) { }
+      }, "mihomo-log-reader");
+      t.setDaemon(true);
+      t.start();
+      sendLog("Started Mihomo core for protocol=" + protocol);
+   }
 
     @Override public void onRevoke() {
         stateStore.edit().putBoolean("desiredConnected", false).apply();
