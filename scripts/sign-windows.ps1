@@ -10,12 +10,13 @@ $ErrorActionPreference = "Stop"
 $filteredPaths = @()
 foreach ($p in $Path) {
   $leaf = Split-Path -Leaf $p
-  if ($p -imatch '[\\/]binaries[\\/]' -or $leaf -imatch '^(aether(-x86_64|\.exe)|xray|wintun|psiphon-tunnel-core|lyrebird)') {
-    Write-Host "Skipping third-party core binary to preserve SHA-256 integrity: $p"
+  if ($p -imatch '[\\/](binaries|openvpn)[\\/]' -or $leaf -imatch '^(aether(-x86_64|\.exe)|xray|wintun|psiphon-tunnel-core|lyrebird|mihomo|openvpn|libcrypto|libssl|liblzo2|libpkcs11)') {
+    Write-Host "Skipping third-party core binary to preserve upstream signature: $p"
     continue
   }
   $filteredPaths += $p
 }
+
 if ($filteredPaths.Count -eq 0) { exit 0 }
 $Path = $filteredPaths
 
