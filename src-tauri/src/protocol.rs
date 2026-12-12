@@ -187,3 +187,23 @@ pub fn proxy_mode_visible(protocol: &str) -> bool {
 pub const PSIPHON_STARTUP_ALLOWANCE_SECS: u64 = 120;
 pub const TOR_STARTUP_ALLOWANCE_SECS: u64 = 300;
 pub const OPENVPN_STARTUP_ALLOWANCE_SECS: u64 = 60;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transport_parsing() {
+        assert_eq!(PsiphonTransport::parse("auto"), Some(PsiphonTransport::Auto));
+        assert_eq!(PsiphonTransport::parse("direct"), Some(PsiphonTransport::Direct));
+        assert_eq!(PsiphonTransport::parse("cdn"), None);
+    }
+
+    #[test]
+    fn extra_protocol_mapping() {
+        assert_eq!(base_protocol("awg+openvpn"), "awg");
+        assert_eq!(base_protocol("masque+openvpn"), "masque");
+        assert_eq!(privacy_chain("awg+openvpn"), PrivacyChain::OpenVpn);
+        assert_eq!(privacy_chain("awg+psiphon"), PrivacyChain::Psiphon);
+    }
+}
+
