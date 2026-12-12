@@ -16,7 +16,8 @@
 //!   1822 served DE warp=off).
 
 use crate::protocol::{
-    PrivacyChain, PSIPHON_HTTP, PSIPHON_SOCKS, PUBLIC_HTTP, PUBLIC_SOCKS, TOR_HTTP, TOR_SOCKS,
+    PrivacyChain, OPENVPN_HTTP, OPENVPN_SOCKS, PSIPHON_HTTP, PSIPHON_SOCKS, PUBLIC_HTTP,
+    PUBLIC_SOCKS, TOR_HTTP, TOR_SOCKS,
 };
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -44,6 +45,7 @@ impl ChainRuntime {
         match self.chain {
             PrivacyChain::Psiphon => (PSIPHON_SOCKS, PSIPHON_HTTP),
             PrivacyChain::Tor => (TOR_SOCKS, TOR_HTTP),
+            PrivacyChain::OpenVpn => (OPENVPN_SOCKS, OPENVPN_HTTP),
             PrivacyChain::None => (PUBLIC_SOCKS, PUBLIC_HTTP),
         }
     }
@@ -89,6 +91,10 @@ impl ChainRuntime {
                     env.insert("AETHER_TOR_DIR".into(), dir);
                 }
             }
+            PrivacyChain::OpenVpn => {
+                env.insert("AETHER_SOCKS".into(), self.internal_socks.clone());
+            }
+
         }
         env
     }
@@ -134,11 +140,18 @@ impl PublicPortRelays {
         if chain == PrivacyChain::None {
             return Ok(self.generation.load(Ordering::SeqCst));
         }
+       /// let (socks_target, http_target): (&'static str, &'static str) = match chain {
+       ///     PrivacyChain::Psiphon => (PSIPHON_SOCKS, PSIPHON_HTTP),
+       ///     PrivacyChain::Tor => (TOR_SOCKS, TOR_HTTP),
+       ///     PrivacyChain::None => unreachable!(),
+       /// };
         let (socks_target, http_target): (&'static str, &'static str) = match chain {
             PrivacyChain::Psiphon => (PSIPHON_SOCKS, PSIPHON_HTTP),
             PrivacyChain::Tor => (TOR_SOCKS, TOR_HTTP),
+            PrivacyChain::OpenVpn => (OPENVPN_SOCKS, OPENVPN_HTTP),
             PrivacyChain::None => unreachable!(),
         };
+
         let socks_bind = if lan { "0.0.0.0:1819" } else { PUBLIC_SOCKS };
         let http_bind = if lan { "0.0.0.0:1818" } else { PUBLIC_HTTP };
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
