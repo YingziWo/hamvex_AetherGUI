@@ -215,7 +215,7 @@ New-Item -ItemType Directory -Force -Path $mihomoTempDir | Out-Null
 $mihomoMap = @{
     "armeabi-v7a" = "mihomo-android-armv7-$MIHOMO_VERSION.gz"
     "arm64-v8a"   = "mihomo-android-arm64-v8a-$MIHOMO_VERSION.gz"
-    "x86_64"      = "mihomo-android-amd64-compatible-$MIHOMO_VERSION.gz"
+    "x86_64"      = "mihomo-android-amd64-$MIHOMO_VERSION.gz"
 }
 $gh1 = "https://"
 $gh2 = "github.com"
