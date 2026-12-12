@@ -76,7 +76,7 @@ final class CoreSettings {
             if (actual == null || !e.getValue().getClass().isInstance(actual)) return e.getKey();
             String s = string(v, e.getKey());
             if (s.length() > 65536 || s.indexOf('\0') >= 0 || s.indexOf('\r') >= 0) return e.getKey();
-                    if (!e.getKey().startsWith("route") && !e.getKey().endsWith("Config") && s.indexOf('\n') >= 0) return e.getKey();
+            if (!e.getKey().startsWith("route") && !e.getKey().endsWith("Config") && s.indexOf('\n') >= 0) return e.getKey();
         }
         for (String key : new String[]{"validateSecs", "startupSecs", "reconnectSecs", "routeSniffMs", "wgKeepalive",
                 "tcpConnectSecs", "h2KeepaliveSecs", "h2KeepaliveTimeoutSecs", "wgEndpointCooldownSecs", "wgStaleSecs",
