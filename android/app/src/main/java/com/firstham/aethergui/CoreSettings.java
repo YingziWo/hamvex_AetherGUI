@@ -44,6 +44,8 @@ final class CoreSettings {
         d.put("perfProfile", ""); d.put("statsLogging", false);
         d.put("tcpConnectSecs", 30); d.put("h2KeepaliveSecs", 15); d.put("h2KeepaliveTimeoutSecs", 20);
         d.put("wgEndpointCooldownSecs", 300); d.put("wgStaleSecs", 10);
+        d.put("mihomoConfig", "");
+        d.put("awgConfig", "");
         d.putAll(PrivacySettings.DEFAULTS);
         DEFAULTS = Collections.unmodifiableMap(d);
     }
@@ -73,8 +75,8 @@ final class CoreSettings {
             Object actual = v.get(e.getKey());
             if (actual == null || !e.getValue().getClass().isInstance(actual)) return e.getKey();
             String s = string(v, e.getKey());
-            if (s.length() > 8192 || s.indexOf('\0') >= 0 || s.indexOf('\r') >= 0) return e.getKey();
-            if (!e.getKey().startsWith("route") && s.indexOf('\n') >= 0) return e.getKey();
+            if (s.length() > 65536 || s.indexOf('\0') >= 0 || s.indexOf('\r') >= 0) return e.getKey();
+                    if (!e.getKey().startsWith("route") && !e.getKey().endsWith("Config") && s.indexOf('\n') >= 0) return e.getKey();
         }
         for (String key : new String[]{"validateSecs", "startupSecs", "reconnectSecs", "routeSniffMs", "wgKeepalive",
                 "tcpConnectSecs", "h2KeepaliveSecs", "h2KeepaliveTimeoutSecs", "wgEndpointCooldownSecs", "wgStaleSecs",
