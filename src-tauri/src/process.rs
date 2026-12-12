@@ -239,6 +239,15 @@ impl ProcessManager {
         emit_process_stage(&app, &settings, "aether_configuration_validation_started");
         settings.validate()?;
         emit_process_stage(&app, &settings, "aether_configuration_validation_finished");
+if crate::extra_cores::uses_mihomo(&settings.protocol) || settings.protocol == "openvpn" {
+    return crate::extra_cores::start_extra_pipeline(
+        app,
+        self.clone(),
+        settings,
+        chain.cloned(),
+    )
+    .await;
+}
         let runtime_protocol = settings.protocol.clone();
         let mut child_guard = self.child.lock().await;
         if let Some(child) = child_guard.as_mut() {
@@ -436,7 +445,11 @@ impl ProcessManager {
                 crate::protocol::PrivacyChain::Tor => {
                     settings.stall_timeout + crate::protocol::TOR_STARTUP_ALLOWANCE_SECS + 15
                 }
+                crate::protocol::PrivacyChain::OpenVpn => {
+                    settings.stall_timeout + crate::protocol::OPENVPN_STARTUP_ALLOWANCE_SECS + 15
+                }
                 crate::protocol::PrivacyChain::None => settings.stall_timeout,
+
             },
             None => settings.stall_timeout,
         };
@@ -466,6 +479,8 @@ impl ProcessManager {
 
     pub async fn stop(&self) -> Result<(), String> {
         *self.generation.lock().await += 1;
+        crate::extra_cores::stop_all_extra_processes().await;
+
         if let Some(mut child) = self.child.lock().await.take() {
             match child.try_wait() {
                 Ok(Some(_)) => {}
@@ -557,10 +572,20 @@ impl ProcessManager {
     }
 
     pub async fn connection_state(&self) -> &'static str {
-        let running = match self.child.lock().await.as_mut() {
+         let is_extra = self
+             .runtime_protocol
+             .lock()
+             .await
+             .as_deref()
+             .is_some_and(|p| {
+            crate::extra_cores::uses_mihomo(p) || crate::extra_cores::uses_openvpn(p)
+        });
+    let running = is_extra
+        || match self.child.lock().await.as_mut() {
             Some(child) => child.try_wait().ok().flatten().is_none(),
             None => false,
         };
+
         if !running {
             "disconnected"
         } else if *self.connected.lock().await {
@@ -590,12 +615,23 @@ impl ProcessManager {
     }
 
     pub async fn is_running(&self) -> bool {
-        self.child
+        let is_extra = self
+            .runtime_protocol
+            .lock()
+            .await
+            .as_deref()
+            .is_some_and(|p| {
+            crate::extra_cores::uses_mihomo(p) || crate::extra_cores::uses_openvpn(p)
+        });
+    is_extra
+        || self
+            .child
             .lock()
             .await
             .as_mut()
             .is_some_and(|child| child.try_wait().ok().flatten().is_none())
-    }
+}
+
 
     pub async fn diagnostic_tail(&self) -> String {
         self.recent_lines
@@ -666,6 +702,19 @@ impl ProcessManager {
     pub async fn core_stats(&self) -> CoreStats {
         *self.core_stats.lock().await
     }
+    pub async fn bump_generation_for_extra(&self, proto: &str) -> u64 {
+        let mut generation = self.generation.lock().await;
+        *generation += 1;
+        let gen = *generation;
+        *self.started.lock().await = Some(Instant::now());
+        *self.connected.lock().await = false;
+        *self.recovering.lock().await = false;
+        *self.runtime_protocol.lock().await = Some(proto.to_string());
+        self.recent_lines.lock().await.clear();
+        *self.core_stats.lock().await = CoreStats::default();
+        gen
+    }
+
 }
 
 #[cfg(windows)]
