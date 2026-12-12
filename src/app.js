@@ -5,54 +5,65 @@ import {createMercuryOrb} from './mercury-orb.js';
 // Single source of truth for the protocol model comes from the backend
 // (`protocol_catalog`); these mirrors exist only for browser-mode rendering and are
 // asserted against the catalog at startup (they can never drift silently).
-const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'];
+// const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'];
+const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','mihomo','awg','openvpn','masque+psiphon','wg+psiphon','gool+psiphon','awg+psiphon','masque+tor','wg+tor','gool+tor','awg+openvpn','masque+openvpn'];
 // 1. 在 PROTOCOL_LABELS 中补充 es, ru, 'zh-CN', 'zh-TW'：
 const PROTOCOL_LABELS = {
   en: {
     smart: 'Smart Connect', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   },
   es: {
     smart: 'Conexión inteligente', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   },
   fa: {
     smart: 'اتصال هوشمند', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + سایفون', 'wg+psiphon': 'WireGuard + سایفون', 'gool+psiphon': 'gool + سایفون',
-    'masque+tor': 'MASQUE + تور', 'wg+tor': 'WireGuard + تور', 'gool+tor': 'gool + تور'
+    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + سایفون', 'wg+psiphon': 'WireGuard + سایفون', 'gool+psiphon': 'gool + سایفون', 'awg+psiphon': 'AWG + سایفون',
+    'masque+tor': 'MASQUE + تور', 'wg+tor': 'WireGuard + تور', 'gool+tor': 'gool + تور',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   },
   ru: {
     smart: 'Умное подключение', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   },
   'zh-CN': {
     smart: '智能连接', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+    mihomo: 'Mihomo (YAML配置)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   },
   'zh-TW': {
     smart: '智慧連線', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor'
+    mihomo: 'Mihomo (YAML設定)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
+    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
+    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
+    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
   }
 };
 
-
-
 const PSIPHON_COUNTRIES = ['AT','BE','CH','CZ','DE','DK','ES','FR','GB','IE','IN','IT','JP','MD','NL','NO','PL','RO','RS','SE','SG','UA','US'];
 const DEFAULT_PROTOCOL = 'wg+psiphon';
-function baseProtocol(protocol){if(protocol.endsWith('+psiphon')||protocol.endsWith('+tor'))return protocol.split('+')[0];return protocol}
-function privacyChain(protocol){if(protocol.endsWith('+psiphon'))return'psiphon';if(protocol.endsWith('+tor'))return'tor';return'none'}
+function baseProtocol(protocol){if(protocol.endsWith('+psiphon')||protocol.endsWith('+tor')||protocol.endsWith('+openvpn'))return protocol.split('+')[0];return protocol}
+function privacyChain(protocol){if(protocol.endsWith('+psiphon'))return'psiphon';if(protocol.endsWith('+tor'))return'tor';if(protocol.endsWith('+openvpn'))return'openvpn';return'none'}
 function masqueTransportApplicable(protocol){const base=baseProtocol(protocol);return base==='masque'||base==='mim'}
 
 const tauri=window.__TAURI__||{core:{invoke:async c=>c==='load_settings'?{}:c==='connection_state'?{state:'disconnected',elapsed:0,dailySeconds:0,dailyTime:'00:00:00'}:c==='protocol_catalog'?null:c==='installed_applications'?[]:c==='traffic_totals'?{uploaded:0,downloaded:0}:c==='daily_time'?[0,'00:00:00']:undefined},event:{listen:async()=>()=>{}},opener:{openUrl:async()=>{}},dialog:{open:async()=>null,save:async()=>null}};
 const {invoke}=tauri.core,{listen}=tauri.event,openUrl=tauri.opener?.openUrl||tauri.opener?.open,$=id=>document.getElementById(id);
 
 // ---------------------------------------------------------------- settings
-const defaults={automaticUpdates:true,language:'en',appearance:'system',orbStyle:'living-mercury',connectionMode:'vpn',routingMode:'bypass-local',dnsLeakProtection:true,ipv6Behavior:'tunnel',killSwitch:false,tunMtu:1500,splitApplications:[],routeExclusions:[],protocol:DEFAULT_PROTOCOL,scanMode:'balanced',logLevel:'info',ipMode:'v4',obfuscation:'balanced',masqueTransport:'h2',goolMode:'masque',psiphonTransport:'auto',psiphonRegion:'',quicV2:true,socksAddress:'127.0.0.1:1819',allowRemoteListener:false,peer:'',mimOuterPeer:'',mimInnerPeer:'',wgKeepalive:5,stallTimeout:90,watchdog:true,configPath:'',wgConfigPath:'',masqueConfigPath:'',quickReconnect:true,autoConnectAtStart:false,ech:'',h2Fragment:false,h2FragmentSize:'16-32',h2FragmentDelay:'2-10',noDataCheck:false,validateSecs:10,startupSecs:30,reconnectSecs:2,wiwOuterPeer:'',wiwInnerPeer:'',team:'',accessEmail:'',accessToken:'',gateway:false,upstreamProxy:'',wgNoProfileRetry:false,routeSniff:true,routeSniffMs:400};
+const defaults={automaticUpdates:true,language:'en',appearance:'system',orbStyle:'living-mercury',connectionMode:'vpn',routingMode:'bypass-local',dnsLeakProtection:true,ipv6Behavior:'tunnel',killSwitch:false,tunMtu:1500,splitApplications:[],routeExclusions:[],protocol:DEFAULT_PROTOCOL,scanMode:'balanced',logLevel:'info',ipMode:'v4',obfuscation:'balanced',masqueTransport:'h2',goolMode:'masque',psiphonTransport:'auto',psiphonRegion:'',quicV2:true,socksAddress:'127.0.0.1:1819',allowRemoteListener:false,peer:'',mimOuterPeer:'',mimInnerPeer:'',wgKeepalive:5,stallTimeout:90,watchdog:true,configPath:'',wgConfigPath:'',masqueConfigPath:'',quickReconnect:true,autoConnectAtStart:false,ech:'',h2Fragment:false,h2FragmentSize:'16-32',h2FragmentDelay:'2-10',noDataCheck:false,validateSecs:10,startupSecs:30,reconnectSecs:2,wiwOuterPeer:'',wiwInnerPeer:'',team:'',accessEmail:'',accessToken:'',gateway:false,upstreamProxy:'',wgNoProfileRetry:false,routeSniff:true,routeSniffMs:400,mihomoConfig:'',awgConfig:'',ovpnConfig:''};
 let settings={...defaults},state='disconnected',trafficTimer,pingTimer,locationTimer,timeTimer,reconnectTimer,reconnectAttempts=0,desiredConnected=false,operation=null,operationVersion=0,probeInFlight=false,pingInFlight=false,locationInFlight=false,telemetryGeneration=0,apps=[],selected=new Set(),showSystemApps=false,connectStartedAtMs=0,connectedTimelineRecorded=false,connectAttemptSequence=0,activeAttemptId='',initialized=false,pendingConnect=false,catalogChecked=false;
 let mercuryOrb;
 
@@ -86,7 +97,15 @@ function syncProtocol(){
   const goolLike=baseProtocol(protocol)==='gool';
   $('goolModeField').classList.toggle('hidden',!goolLike);
   $('mimPeerFields').classList.toggle('hidden',protocol!=='mim');
-  $('peerField').classList.toggle('hidden',protocol==='mim');
+   const isMihomo=protocol==='mihomo';
+  const needsAwg=baseProtocol(protocol)==='awg';
+  const needsOvpn=protocol==='openvpn'||privacyChain(protocol)==='openvpn';
+  const hidePeer=protocol==='mim'||isMihomo||needsAwg||protocol==='openvpn';
+  $('peerField').classList.toggle('hidden',hidePeer);
+  $('peer')?.classList.toggle('hidden',hidePeer);
+  $('mihomoConfigField')?.classList.toggle('hidden',!isMihomo);
+  $('awgConfigField')?.classList.toggle('hidden',!needsAwg);
+  $('ovpnConfigField')?.classList.toggle('hidden',!needsOvpn);
   // Psiphon controls: only for +Psiphon protocols.
   const chain=privacyChain(protocol);
   $('psiphonTransportField').classList.toggle('hidden',chain!=='psiphon');
@@ -157,11 +176,14 @@ function echControlValue(){const mode=$('ech').value;return mode==='custom'?$('e
 function renderEch(value){const saved=(value||'').trim(),mode=saved==='auto'||saved===''?saved:'custom';$('ech').value=mode;$('echCustom').value=mode==='custom'?saved:''}
 function updateSelectedCount(){$('selectedCount').textContent=new Intl.NumberFormat(currentLanguage()).format(selected.size)+' '+t('picker.selected')}
 function syncSplit(){const on=$('splitEnabled').checked;$('splitControls').classList.toggle('hidden',!on);settings.routingMode=on?(segmentValue('splitMode')||'split-include'):'bypass-local';updateSelectedCount()}
-function readSettings(){return{...settings,language:currentLanguage(),appearance:$('appearance').value,orbStyle:$('orbStyle').value,automaticUpdates:$('automaticUpdates').checked,autoConnectAtStart:settings.autoConnectAtStart,connectionMode:segmentValue('connectionMode'),routingMode:settings.routingMode,protocol:$('protocol').value||settings.protocol,masqueTransport:segmentValue('transport')||settings.masqueTransport,goolMode:segmentValue('goolMode')||settings.goolMode||'masque',psiphonTransport:$('psiphonTransport').value||'auto',psiphonRegion:$('psiphonLocation')?.value??settings.psiphonRegion,quicV2:$('quicV2').checked,scanMode:$('scanMode').value,ipv6Behavior:$('ipv6Behavior').value,tunMtu:parseInt($('tunMtu').value)||1500,dnsLeakProtection:$('dnsLeakProtection').checked,killSwitch:$('killSwitch').checked,quickReconnect:$('quickReconnect').checked,allowRemoteListener:$('allowRemoteListener').checked,peer:$('peer').value.trim(),mimOuterPeer:$('mimOuterPeer').value.trim(),mimInnerPeer:$('mimInnerPeer').value.trim(),ech:echControlValue(),h2Fragment:$('h2Fragment').checked,h2FragmentSize:$('h2FragmentSize').value.trim(),h2FragmentDelay:$('h2FragmentDelay').value.trim(),noDataCheck:$('noDataCheck').checked,validateSecs:parseInt($('validateSecs').value)||10,startupSecs:parseInt($('startupSecs').value)||30,reconnectSecs:parseInt($('reconnectSecs').value)||2,wiwOuterPeer:$('wiwOuterPeer').value.trim(),wiwInnerPeer:$('wiwInnerPeer').value.trim(),team:$('team').value.trim(),accessEmail:$('accessEmail').value.trim(),accessToken:$('accessToken').value.trim(),gateway:$('gateway').checked,upstreamProxy:$('upstreamProxy').value.trim(),wgNoProfileRetry:$('wgNoProfileRetry').checked,routeSniff:$('routeSniff').checked,routeSniffMs:parseInt($('routeSniffMs').value)||400,splitApplications:[...selected]}}
+function readSettings(){return{...settings,language:currentLanguage(),appearance:$('appearance').value,orbStyle:$('orbStyle').value,automaticUpdates:$('automaticUpdates').checked,autoConnectAtStart:settings.autoConnectAtStart,connectionMode:segmentValue('connectionMode'),routingMode:settings.routingMode,protocol:$('protocol').value||settings.protocol,masqueTransport:segmentValue('transport')||settings.masqueTransport,goolMode:segmentValue('goolMode')||settings.goolMode||'masque',psiphonTransport:$('psiphonTransport').value||'auto',psiphonRegion:$('psiphonLocation')?.value??settings.psiphonRegion,quicV2:$('quicV2').checked,scanMode:$('scanMode').value,ipv6Behavior:$('ipv6Behavior').value,tunMtu:parseInt($('tunMtu').value)||1500,dnsLeakProtection:$('dnsLeakProtection').checked,killSwitch:$('killSwitch').checked,quickReconnect:$('quickReconnect').checked,allowRemoteListener:$('allowRemoteListener').checked,peer:$('peer').value.trim(),mimOuterPeer:$('mimOuterPeer').value.trim(),mimInnerPeer:$('mimInnerPeer').value.trim(),ech:echControlValue(),h2Fragment:$('h2Fragment').checked,h2FragmentSize:$('h2FragmentSize').value.trim(),h2FragmentDelay:$('h2FragmentDelay').value.trim(),noDataCheck:$('noDataCheck').checked,validateSecs:parseInt($('validateSecs').value)||10,startupSecs:parseInt($('startupSecs').value)||30,reconnectSecs:parseInt($('reconnectSecs').value)||2,wiwOuterPeer:$('wiwOuterPeer').value.trim(),wiwInnerPeer:$('wiwInnerPeer').value.trim(),team:$('team').value.trim(),accessEmail:$('accessEmail').value.trim(),accessToken:$('accessToken').value.trim(),gateway:$('gateway').checked,upstreamProxy:$('upstreamProxy').value.trim(),wgNoProfileRetry:$('wgNoProfileRetry').checked,routeSniff:$('routeSniff').checked,routeSniffMs:parseInt($('routeSniffMs').value)||400,mihomoConfig:$('mihomoConfig')?.value||'',awgConfig:$('awgConfig')?.value||'',ovpnConfig:$('ovpnConfig')?.value||'',
+splitApplications:[...selected]}}
 function queueSave(){settings=readSettings();clearTimeout(queueSave.timer);queueSave.timer=setTimeout(()=>invoke('save_settings',{settings}).catch(showError),250)}
 async function refreshLanStatus(){try{const lan=await invoke('lan_status',{settings:readSettings()});$('lanAddressValue').textContent=lan.enabled&&lan.address?`${lan.address}:${lan.port}`:t('config.lanDisabled')}catch{$('lanAddressValue').textContent=t('config.lanUnavailable')}}
 function applyOrbStyle(){const selectedStyle=$('orbStyle')?.value==='living-mercury'?'living-mercury':'classic';if(mercuryOrb){mercuryOrb.setStyle(selectedStyle);mercuryOrb.setState(state);mercuryOrb.setTheme(settings.appearance)}$('connectionOrb')?.classList.toggle('living-mercury',selectedStyle==='living-mercury');$('mercuryVisual')?.classList.toggle('active',selectedStyle==='living-mercury')}
-function renderSettings(saved){settings={...defaults,...saved};settings.normalize=null;setLanguage(settings.language);selectSegment('connectionMode',settings.connectionMode);$('protocol').value=settings.protocol;selectSegment('transport',settings.masqueTransport);selectSegment('goolMode',['classic','masque'].includes(settings.goolMode)?settings.goolMode:'masque');$('psiphonTransport').value=settings.psiphonTransport||'auto';selectSegment('splitMode',settings.routingMode==='split-exclude'?'split-exclude':'split-include');selected=new Set(settings.splitApplications||[]);$('splitEnabled').checked=['split-include','split-exclude'].includes(settings.routingMode);$('peer').value=settings.peer||'';$('mimOuterPeer').value=settings.mimOuterPeer||'';$('mimInnerPeer').value=settings.mimInnerPeer||'';$('quicV2').checked=settings.quicV2;$('dnsLeakProtection').checked=settings.dnsLeakProtection;$('killSwitch').checked=settings.killSwitch;$('quickReconnect').checked=settings.quickReconnect;$('allowRemoteListener').checked=settings.allowRemoteListener;$('automaticUpdates').checked=settings.automaticUpdates;$('appearance').value=settings.appearance;$('orbStyle').value=settings.orbStyle;$('language').value=settings.language;$('ipv6Behavior').value=settings.ipv6Behavior||'tunnel';$('tunMtu').value=settings.tunMtu||1500;renderEch(settings.ech);$('h2Fragment').checked=settings.h2Fragment;$('h2FragmentSize').value=settings.h2FragmentSize||'16-32';$('h2FragmentDelay').value=settings.h2FragmentDelay||'2-10';$('noDataCheck').checked=settings.noDataCheck;$('validateSecs').value=settings.validateSecs||10;$('startupSecs').value=settings.startupSecs||30;$('reconnectSecs').value=settings.reconnectSecs||2;$('wiwOuterPeer').value=settings.wiwOuterPeer||'';$('wiwInnerPeer').value=settings.wiwInnerPeer||'';$('team').value=settings.team||'';$('accessEmail').value=settings.accessEmail||'';$('accessToken').value=settings.accessToken||'';$('gateway').checked=settings.gateway;$('upstreamProxy').value=settings.upstreamProxy||'';$('wgNoProfileRetry').checked=settings.wgNoProfileRetry;$('routeSniff').checked=settings.routeSniff;$('routeSniffMs').value=settings.routeSniffMs||400;document.body.dataset.theme=settings.appearance;renderOptions();renderHomeCountryClosed();applyOrbStyle();refreshLanStatus()}
+function renderSettings(saved){settings={...defaults,...saved};settings.normalize=null;setLanguage(settings.language);selectSegment('connectionMode',settings.connectionMode);$('protocol').value=settings.protocol;selectSegment('transport',settings.masqueTransport);selectSegment('goolMode',['classic','masque'].includes(settings.goolMode)?settings.goolMode:'masque');$('psiphonTransport').value=settings.psiphonTransport||'auto';selectSegment('splitMode',settings.routingMode==='split-exclude'?'split-exclude':'split-include');selected=new Set(settings.splitApplications||[]);$('splitEnabled').checked=['split-include','split-exclude'].includes(settings.routingMode);$('peer').value=settings.peer||'';$('mimOuterPeer').value=settings.mimOuterPeer||'';$('mimInnerPeer').value=settings.mimInnerPeer||'';$('quicV2').checked=settings.quicV2;$('dnsLeakProtection').checked=settings.dnsLeakProtection;$('killSwitch').checked=settings.killSwitch;$('quickReconnect').checked=settings.quickReconnect;$('allowRemoteListener').checked=settings.allowRemoteListener;$('automaticUpdates').checked=settings.automaticUpdates;$('appearance').value=settings.appearance;$('orbStyle').value=settings.orbStyle;$('language').value=settings.language;$('ipv6Behavior').value=settings.ipv6Behavior||'tunnel';$('tunMtu').value=settings.tunMtu||1500;renderEch(settings.ech);$('h2Fragment').checked=settings.h2Fragment;$('h2FragmentSize').value=settings.h2FragmentSize||'16-32';$('h2FragmentDelay').value=settings.h2FragmentDelay||'2-10';$('noDataCheck').checked=settings.noDataCheck;$('validateSecs').value=settings.validateSecs||10;$('startupSecs').value=settings.startupSecs||30;$('reconnectSecs').value=settings.reconnectSecs||2;$('wiwOuterPeer').value=settings.wiwOuterPeer||'';$('wiwInnerPeer').value=settings.wiwInnerPeer||'';$('team').value=settings.team||'';$('accessEmail').value=settings.accessEmail||'';$('accessToken').value=settings.accessToken||'';$('gateway').checked=settings.gateway;$('upstreamProxy').value=settings.upstreamProxy||'';$('wgNoProfileRetry').checked=settings.wgNoProfileRetry;$('routeSniff').checked=settings.routeSniff;$('routeSniffMs').value=settings.routeSniffMs||400;
+if($('mihomoConfig'))$('mihomoConfig').value=settings.mihomoConfig||'';if($('awgConfig'))$('awgConfig').value=settings.awgConfig||'';if($('ovpnConfig'))$('ovpnConfig').value=settings.ovpnConfig||'';
+document.body.dataset.theme=settings.appearance;renderOptions();renderHomeCountryClosed();applyOrbStyle();refreshLanStatus()}
 
 // ---------------------------------------------------------------- navigation + state
 function openDrawer(){$('drawer').classList.add('open');$('drawerScrim').classList.add('open')}
@@ -238,12 +260,13 @@ $('showSystemApps').onchange=e=>{showSystemApps=e.target.checked;renderApps()};
 $('selectAll').onclick=()=>{apps.forEach(a=>{if(!a.protected)selected.add(a.path)});renderApps();updateSelectedCount()};$('clearAll').onclick=()=>{selected.clear();renderApps();updateSelectedCount()};
 $('exportBackup').onclick=exportBackup;$('importBackup').onclick=importBackup;
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('change',()=>{if(e.id==='language'){settings.language=e.value;setLanguage(e.value);renderOptions();renderPsiphonLocations();renderCountryPopup();renderHomeCountryClosed();setState(state);updateSelectedCount()}if(e.id==='appearance'){document.body.dataset.theme=e.value;mercuryOrb?.setTheme(e.value)}if(e.id==='orbStyle')applyOrbStyle();if(e.id==='ech')syncAdvanced();if(e.id==='h2Fragment')syncAdvanced();if(e.id==='allowRemoteListener')refreshLanStatus();queueSave()}));
+document.querySelectorAll('textarea').forEach(e=>e.addEventListener('input',()=>queueSave()));
 $('manageNotifications').onclick=()=>openUrl('ms-settings:notifications').catch(showError);
 $('addExecutable').onclick=async()=>{try{const path=await tauri.dialog.open({multiple:false,filters:[{name:'Executable',extensions:['exe']}]});if(path){selected.add(path);if(!apps.some(a=>a.path===path))apps.push({name:path.split(/[\\/]/).pop(),path,icon:''});renderApps();toast(t('picker.added'))}}catch(error){showError(error)}};
 $('checkUpdates').onclick=()=>checkUpdates(true);$('updateAction').onclick=updateAction;document.querySelectorAll('[data-external]').forEach(b=>b.onclick=()=>openUrl(b.dataset.external).catch(showError));
 $('refreshDiagnostics').onclick=refreshDiagnostics;
 await listen('aether-log',e=>console.info('[Aether]',e.payload));await listen('aether-status',e=>{if(operation==='disconnect'&&e.payload.state!=='disconnected')return;if(!desiredConnected&&!['disconnected','error'].includes(e.payload.state))return;if(e.payload.state==='error'&&scheduleReconnect())return;setState(e.payload.state);if(e.payload.state==='connected'){startTelemetry();/* dev.033 topology truthfulness: the backend's connected message states the gool topology actually running (and calls out a compatibility fallback); show it under the title instead of dropping it. */if(e.payload.message)$('statusMessage')?.replaceChildren(document.createTextNode(e.payload.message))}});await listen('routing-status',e=>{if(operation==='disconnect'||!desiredConnected)return;if(e.payload.state==='reconnecting')setState('reconnecting');if(e.payload.state==='error'&&!scheduleReconnect())setState('error');if(e.payload.state==='connected'){reconnectAttempts=0;startTelemetry()}});await listen('update-progress',e=>{if(e.payload.percent!=null){$('updateProgress').classList.remove('hidden');$('updateProgress').value=e.payload.percent}});await listen('tray-connect',connect);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('appDialog').classList.contains('hidden'))closeApps();else if(!$('resetDialog').classList.contains('hidden'))$('resetDialog').classList.add('hidden');else if(!$('countryPopup').classList.contains('hidden'))toggleCountryPopup(false);else closeDrawer()}if(e.key==='Backspace'&&!['INPUT','SELECT'].includes(document.activeElement.tagName)&&!$('view-home').classList.contains('active'))showView('home')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('appDialog').classList.contains('hidden'))closeApps();else if(!$('resetDialog').classList.contains('hidden'))$('resetDialog').classList.add('hidden');else if(!$('countryPopup').classList.contains('hidden'))toggleCountryPopup(false);else closeDrawer()}if(e.key==='Backspace'&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)&&!$('view-home').classList.contains('active'))showView('home')});
 try{renderSettings(await invoke('load_settings'))}catch{renderSettings(defaults)}
 try{const snapshot=await invoke('connection_state');desiredConnected=snapshot.state!=='disconnected';setState(snapshot.state);if(snapshot.state==='connected'){startTelemetry();if(snapshot.dailyTime)$('timeValue').textContent=snapshot.dailyTime}}catch{setState('disconnected')}
 void verifyProtocolCatalog();void refreshAboutCore();
