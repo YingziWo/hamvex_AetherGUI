@@ -2,6 +2,7 @@ mod app_picker;
 mod chain;
 mod connected_time;
 mod endpoint_cache;
+mod extra_cores;
 mod process;
 mod protocol;
 pub mod routing;
@@ -1273,14 +1274,19 @@ async fn wait_for_privacy_announcement(
     runtime: &chain::ChainRuntime,
 ) -> Result<(), String> {
     use protocol::PrivacyChain;
-    let (ready_suffix, budget_secs) = match runtime.chain {
-        PrivacyChain::Psiphon => (
-            "psiphon is ready;",
-            protocol::PSIPHON_STARTUP_ALLOWANCE_SECS,
-        ),
-        PrivacyChain::Tor => ("tor is ready;", protocol::TOR_STARTUP_ALLOWANCE_SECS),
-        PrivacyChain::None => return Ok(()),
-    };
+  let (ready_suffix, budget_secs) = match runtime.chain {
+      PrivacyChain::Psiphon => (
+          "psiphon is ready;",
+          protocol::PSIPHON_STARTUP_ALLOWANCE_SECS,
+      ),
+      PrivacyChain::Tor => ("tor is ready;", protocol::TOR_STARTUP_ALLOWANCE_SECS),
+      PrivacyChain::OpenVpn => (
+          "[openvpn] tunnel ready",
+          protocol::OPENVPN_STARTUP_ALLOWANCE_SECS,
+      ),
+      PrivacyChain::None => return Ok(()),
+  };
+
     let deadline = tokio::time::Instant::now()
         + std::time::Duration::from_secs(budget_secs + 15);
     let mut last_progress = String::new();
@@ -1584,6 +1590,20 @@ async fn start_core_with_fallback(
     let generation = process
         .start_with_chain(app.clone(), settings.clone(), chain)
         .await?;
+  if settings.protocol == "masque+openvpn" {
+      let data_dir = app.path().app_local_data_dir().map_err(display_err)?;
+      let underlay = chain
+          .map(|c| c.internal_socks.as_str())
+          .unwrap_or("127.0.0.1:18193");
+      let ovpn_cfg = extra_cores::generate_ovpn_config(&settings, &data_dir, Some(underlay))?;
+      extra_cores::spawn_openvpn_with_socks_bridge(
+          app,
+          &ovpn_cfg,
+          protocol::OPENVPN_SOCKS,
+          protocol::OPENVPN_HTTP,
+      )
+      .await?;
+  }
     emit_process_timeline(
         app,
         timeline_id,
@@ -1599,6 +1619,7 @@ async fn start_core_with_fallback(
     let chain_allowance = chain.map(|runtime| match runtime.chain {
         protocol::PrivacyChain::Psiphon => protocol::PSIPHON_STARTUP_ALLOWANCE_SECS,
         protocol::PrivacyChain::Tor => protocol::TOR_STARTUP_ALLOWANCE_SECS,
+        protocol::PrivacyChain::OpenVpn => protocol::OPENVPN_STARTUP_ALLOWANCE_SECS,
         protocol::PrivacyChain::None => 0,
     });
     let primary_result = wait_for_core_socks(
@@ -2023,8 +2044,9 @@ fn protocol_catalog() -> serde_json::Value {
         "displayOrder": protocol::DISPLAY_ORDER,
         "storageValues": protocol::PROTOCOLS,
         "default": protocol::DEFAULT_PROTOCOL,
-        "psiphonCombined": ["masque+psiphon", "wg+psiphon", "gool+psiphon"],
+        "psiphonCombined": ["masque+psiphon", "wg+psiphon", "gool+psiphon", "awg+psiphon"],
         "torCombined": ["masque+tor", "wg+tor", "gool+tor"],
+        "openvpnCombined": ["awg+openvpn", "masque+openvpn"],
         "masqueTransportApplicable": protocol::PROTOCOLS
             .iter()
             .filter(|p| protocol::masque_transport_applicable(p))
@@ -2039,6 +2061,7 @@ fn protocol_catalog() -> serde_json::Value {
         "publicSocks": protocol::PUBLIC_SOCKS,
     })
 }
+
 
 /// The verified Aether core version string (About page).
 #[tauri::command]
@@ -3618,8 +3641,15 @@ fn is_protected_executable(path: &str) -> bool {
         .unwrap_or_default();
     matches!(
         exe,
-        "aether.exe" | "aethon.exe" | "xray.exe" | "psiphon-tunnel-core.exe" | "lyrebird.exe"
+        "aether.exe"
+            | "aethon.exe"
+            | "xray.exe"
+            | "mihomo.exe"
+            | "openvpn.exe"
+            | "psiphon-tunnel-core.exe"
+            | "lyrebird.exe"
     ) || lowered.contains("aether-gui") && exe == "aether-gui.exe"
+
 }
 
 #[tauri::command]
