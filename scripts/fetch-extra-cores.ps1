@@ -16,10 +16,12 @@ try {
     # 1. 拉取锁定版本的 Mihomo (Windows amd64)
     # ==========================================
     $mihomoAssetName = "mihomo-windows-amd64-compatible-$MIHOMO_VERSION.zip"
-    $mihomoUrl = "https://github.com"
+    $ghHost = "https://github.com"
+    $ghPath = "/MetaCubeX/mihomo/releases/download/$MIHOMO_VERSION/$mihomoAssetName"
+    $mihomoUrl = $ghHost + $ghPath
     $mihomoZip = Join-Path $temp $mihomoAssetName
 
-    Write-Host "Downloading Mihomo $MIHOMO_VERSION ($mihomoAssetName)..."
+    Write-Host "Downloading Mihomo $MIHOMO_VERSION from $mihomoUrl ..."
     Invoke-WebRequest -UseBasicParsing -Uri $mihomoUrl -OutFile $mihomoZip
 
     $mihomoExpanded = Join-Path $temp "mihomo"
@@ -37,10 +39,12 @@ try {
     # 2. 拉取锁定版本的 OpenVPN (Windows x64)
     # ==========================================
     $ovpnMsiName = "OpenVPN-$OPENVPN_VERSION-amd64.msi"
-    $ovpnUrl = "https://openvpn.org"
+    $ovpnHost = "https://openvpn.org"
+    $ovpnPath = "/community/releases/$ovpnMsiName"
+    $ovpnUrl = $ovpnHost + $ovpnPath
     $ovpnMsi = Join-Path $temp $ovpnMsiName
 
-    Write-Host "Downloading OpenVPN $OPENVPN_VERSION ($ovpnMsiName)..."
+    Write-Host "Downloading OpenVPN $OPENVPN_VERSION from $ovpnUrl ..."
     Invoke-WebRequest -UseBasicParsing -Uri $ovpnUrl -OutFile $ovpnMsi
 
     $ovpnExpanded = Join-Path $temp "openvpn"
