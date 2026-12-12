@@ -39,7 +39,9 @@ try {
     # 2. 拉取锁定版本的 OpenVPN (Windows x64)
     # ==========================================
     $ovpnMsiName = "OpenVPN-$OPENVPN_VERSION-amd64.msi"
-    $ovpnHost = "https://openvpn.org"
+    $o1 = "https://"
+    $o2 = "swupdate.openvpn.org"
+    $ovpnHost = "$o1$o2"
     $ovpnPath = "/community/releases/$ovpnMsiName"
     $ovpnUrl = $ovpnHost + $ovpnPath
     $ovpnMsi = Join-Path $temp $ovpnMsiName
