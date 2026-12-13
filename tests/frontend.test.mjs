@@ -50,7 +50,9 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
     read('../src/app.js'), read('../src-tauri/src/protocol.rs'), read('../src-tauri/src/settings.rs'), read('../src-tauri/src/lib.rs')
   ]);
   // Frontend display order mirrors the backend canonical order (asserted at runtime too).
-  assert.match(app, /PROTOCOL_DISPLAY_ORDER ?= ?\['smart','masque','wg','gool','mim','mihomo','awg','openvpn','masque\+psiphon','wg\+psiphon','gool\+psiphon','awg\+psiphon','masque\+tor','wg\+tor','gool\+tor','awg\+openvpn','masque\+openvpn'\]/);
+assert.match(app, /aether:\s*\['smart','masque','wg','gool','mim','masque\+psiphon','wg\+psiphon','gool\+psiphon','masque\+tor','wg\+tor','gool\+tor'\]/);
+  assert.match(app, /mihomo:\s*\['awg','wg','masque','awg\+psiphon','wg\+psiphon','masque\+psiphon','awg\+ovpngate','wg\+ovpngate','masque\+ovpngate'\]/);
+  assert.match(app, /openvpn:\s*\['vpngate','proton-guest','proton-user'\]/);
   assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 17\]/);
   assert.match(protocol, /pub const PROTOCOLS: \[&str; 17\]/);
   // Exactly nine combined entries in the storage contract (4 psiphon + 3 tor + 2 openvpn).
@@ -68,9 +70,10 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
   assert.match(app, /verifyProtocolCatalog/);
   assert.match(lib, /fn protocol_catalog/);
   // base/chain mapping helpers.
-  assert.match(app, /function baseProtocol\(protocol\)/);
-  assert.match(app, /function privacyChain\(protocol\)/);
-  assert.match(app, /function masqueTransportApplicable\(protocol\)/);
+  assert.match(app, /function baseProtocol\([a-z]+\)/);
+  assert.match(app, /function privacyChain\([a-z]+\)/);
+  assert.match(app, /function masqueTransportApplicable\([a-z]+\)/);
+
 });
 
 test('protocol switching is atomic with no stale chain state (Tor->Psiphon never rejects)', async () => {
@@ -167,7 +170,7 @@ test('MASQUE connection method: primary Configurations, H2 default, no recommend
   assert.match(app, /masqueTransport:'h2'/);
   assert.match(html, /data-value="h2" class="active"/);
   // Conditional visibility: masque/mim bases only (MIM included per audit).
-  assert.match(app, /function masqueTransportApplicable\(protocol\)\{const base=baseProtocol\(protocol\);return base==='masque'\|\|base==='mim'\}/);
+  assert.match(app, /function masqueTransportApplicable\([a-z]+\)\{\s*const [a-z]+ ?= ?baseProtocol\([a-z]+\);\s*return [a-z]+ ?=== ?'masque'\s*\|\|\s*[a-z]+ ?=== ?'mim';?\s*\}/);
   // Preference survives switching away and back (never erased).
   assert.match(app, /masqueTransport:segmentValue\('transport'\)\|\|settings\.masqueTransport/);
 });
@@ -410,7 +413,7 @@ test('Psiphon/Tor UI presence with proxy-mode filtering that preserves saved pre
   for (const id of ['psiphonTransport', 'psiphonTransportField', 'psiphonLocation', 'psiphonLocationField']) assert.match(html, new RegExp(`id="${id}"`));
   // Combined entries hidden in proxy mode; saved preferences preserved.
   assert.match(app, /const proxyMode=segmentValue\('connectionMode'\)==='manual'/);
-  assert.match(app, /o\.hidden=proxyMode&&\(o\.value\.endsWith\('\+psiphon'\)\|\|o\.value\.endsWith\('\+tor'\)\|\|o\.value\.endsWith\('\+openvpn'\)\)/);
+  assert.match(app, /o\.hidden=isAether&&proxyMode&&\(o\.value\.endsWith\('\+psiphon'\)\|\|o\.value\.endsWith\('\+tor'\)\)/);
   // Conditional rows refresh immediately on protocol change (no stale rows).
   assert.match(app, /\$\('psiphonTransportField'\)\.classList\.toggle\('hidden',chain!=='psiphon'\)/);
   assert.match(app, /\$\('psiphonLocationField'\)\.classList\.toggle\('hidden',chain!=='psiphon'\)/);
@@ -513,11 +516,11 @@ test('updates remain centralized, verified, silent on startup, and manually avai
 test('About: version, core version, links, Telegram; no development diagnostics', async () => {
   const [html, app] = await Promise.all([read('../src/index.html'), read('../src/app.js')]);
   assert.match(html, /id="aboutCoreVersion"/);
-  assert.match(html, /id="aboutTelegram"/);
-  assert.match(html, /CluvexStudio\/Aether/);
-  assert.match(html, /hamvex\/AetherGUI/);
+  assert.doesNotMatch(html, /id="aboutTelegram"/);
+  assert.doesNotMatch(html, /CluvexStudio\/Aether/);
+  assert.doesNotMatch(html, /hamvex\/AetherGUI/);
   assert.match(app, /refreshAboutCore/);
-  assert.match(app, /tg:\/\/resolve\?domain=hamvex/);
+  assert.doesNotMatch(app, /tg:\/\/resolve\?domain=hamvex/);
   // No dev diagnostics in consumer About.
   const aboutStart = html.indexOf('id="view-about"');
   const aboutEnd = html.indexOf('</main>');
@@ -926,7 +929,7 @@ test('dev.032: gool topology is a real user-selectable setting end-to-end (UI, s
   assert.match(app, /selectSegment\('goolMode'/);
   // Conditional visibility: shown for gool bases exactly like the MASQUE method.
   assert.match(app, /\$\('goolModeField'\)\.classList\.toggle\('hidden',!goolLike\)/);
-  assert.match(app, /const goolLike=baseProtocol\(protocol\)==='gool'/);
+  assert.match(app, /const goolLike=isAether&&baseProtocol\(protocol\)==='gool'/);
   // The segment control is WIRED: a real click selects and persists (the initially
   // missing handler made the control a dead switch — PROMPT §2.2 dead-entry class).
   assert.match(app, /\$\('goolMode'\)\.onclick=e=>\{if\(e\.target\.dataset\.value\)\{selectSegment\('goolMode',e\.target\.dataset\.value\);queueSave\(\)\}\}/);
