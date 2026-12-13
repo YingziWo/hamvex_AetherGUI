@@ -36,11 +36,7 @@
     <header class="app-header">
       <button id="menuButton" class="icon-button" type="button" aria-label="Open navigation"><span class="hamburger-icon" aria-hidden="true"></span></button>
       <strong id="pageTitle">Aethon VPN</strong>
-      <button id="telegramButton" class="icon-button telegram" type="button" aria-label="Telegram">
-        <svg class="telegram-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M21.8 3.2 18.7 20c-.24 1.2-.9 1.5-1.82.94l-5-3.68-2.41 2.32c-.27.27-.5.5-1.03.5l.37-5.1 9.28-8.38c.4-.37-.09-.58-.62-.2L6 13.4 1.1 11.87c-1.06-.33-1.08-1.06.22-1.57L20.45 2.84c.88-.33 1.65.2 1.35.36Z" fill="currentColor"/>
-        </svg>
-      </button>
+      <span class="header-spacer" aria-hidden="true"></span>
     </header>
     <div id="drawerScrim" class="drawer-scrim"></div>
     <aside id="drawer" class="drawer" aria-label="Main navigation">
@@ -101,7 +97,17 @@
       <!-- CONFIGURATIONS (primary, common settings; dev.031: also hosts the former
            More Settings advanced accordion — one page, every setting preserved) -->
       <section id="view-configurations" class="view scroll-view">
-        <h1 data-i18n="nav.configurations">Configurations</h1>
+      <div class="config-title-bar">
+          <h1 data-i18n="nav.configurations">Configurations</h1>
+          <div class="engine-select-wrap">
+            <select id="coreEngine" class="engine-select" aria-label="Core Engine">
+              <option value="aether">Aether Core</option>
+              <option value="mihomo">Mihomo Core</option>
+              <option value="openvpn">oVPN Core</option>
+            </select>
+          </div>
+        </div>
+
         <section class="section-block">
           <label data-i18n="config.mode">Connection Mode</label>
           <div id="connectionMode" class="segmented two">
@@ -126,31 +132,57 @@
               <button data-value="classic" data-i18n="config.goolModeClassic">Classic (WARP-in-WARP)</button>
             </div>
           </div>
-          <label for="scanMode" data-i18n="config.scan">Scan Mode</label><select id="scanMode"></select>
+          <div id="aetherScanField" class="field">
+            <label for="scanMode" data-i18n="config.scan">Scan Mode</label><select id="scanMode"></select>
+          </div>
+          <div id="engineScanField" class="field hidden">
+            <label data-i18n="config.scan">Scan Mode</label>
+            <div class="engine-scan-card">
+              <div class="engine-scan-info">
+                <strong id="scanSummaryText">0 nodes · 0 regions</strong>
+                <small id="scanCascadeHint" class="hidden" data-i18n="engine.cascadeHint"></small>
+              </div>
+              <button id="refreshEngineScan" class="secondary-button scan-refresh-btn" type="button" data-i18n="engine.scanRefresh">Scan &amp; Refresh</button>
+            </div>
+          </div>
           <div id="psiphonTransportField" class="field hidden">
             <label for="psiphonTransport" data-i18n="config.psiphonTransport">Psiphon Transport</label>
-            <select id="psiphonTransport">
-              <option value="auto" data-i18n="config.psiphonTransportAuto">Auto</option>
-              <option value="direct" data-i18n="config.psiphonTransportDirect">Direct</option>
-            </select>
+            <select id="psiphonTransport"><option value="auto" data-i18n="config.psiphonTransportAuto">Auto</option><option value="direct" data-i18n="config.psiphonTransportDirect">Direct</option></select>
           </div>
           <div id="psiphonLocationField" class="field hidden">
-            <label for="psiphonLocation" data-i18n="config.psiphonLocation">Psiphon Location</label>
-            <select id="psiphonLocation"></select>
+            <label for="psiphonLocation" data-i18n="config.psiphonLocation">Psiphon Location</label><select id="psiphonLocation"></select>
           </div>
-          <label id="peerField" for="peer" data-i18n="config.endpoint">Custom Endpoint</label><input id="peer" placeholder="Automatic" spellcheck="false">
-        <div id="mihomoConfigField" class="field hidden">
-          <label for="mihomoConfig">Mihomo / Clash YAML Config</label>
-          <textarea id="mihomoConfig" class="config-textarea" placeholder="Paste full Clash/Mihomo YAML (must contain proxies:)..." spellcheck="false"></textarea>
-        </div>
-        <div id="awgConfigField" class="field hidden">
-          <label for="awgConfig">AmneziaWG (.conf) Config</label>
-          <textarea id="awgConfig" class="config-textarea" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820" spellcheck="false"></textarea>
-        </div>
-        <div id="ovpnConfigField" class="field hidden">
-          <label for="ovpnConfig">OpenVPN / VPNGate (.ovpn) Config</label>
-          <textarea id="ovpnConfig" class="config-textarea" placeholder="Paste .ovpn profile content here..." spellcheck="false"></textarea>
-        </div>
+          <div id="aetherPeerField" class="field">
+            <label id="peerField" for="peer" data-i18n="config.endpoint">Custom Endpoint</label><input id="peer" placeholder="Automatic" spellcheck="false">
+          </div>
+          <div id="engineEndpointField" class="field hidden">
+            <label data-i18n="config.endpoint">Custom Endpoint</label>
+            <div id="endpointMode" class="segmented two">
+              <button data-value="auto" class="active" data-i18n="location.autoFull">Automatic</button>
+              <button data-value="manual" data-i18n="engine.manualSelect">Manual Select</button>
+            </div>
+            <div id="endpointAutoHint" class="section-help" data-i18n="engine.autoHint"></div>
+            <div id="endpointListWrap" class="endpoint-list-wrap hidden">
+              <div class="endpoint-list-header">
+                <span data-i18n="engine.dblClickHint"></span>
+                <strong id="lockedEndpointLabel">--</strong>
+              </div>
+              <div id="endpointList" class="endpoint-list" role="listbox"></div>
+            </div>
+          </div>
+          <div id="mihomoConfigField" class="field hidden">
+            <label for="mihomoConfig" data-i18n="engine.mihomoCfgLabel">Mihomo / Clash YAML Config</label>
+            <textarea id="mihomoConfig" class="config-textarea" placeholder="Paste full Clash/Mihomo YAML or subscription URL..." spellcheck="false"></textarea>
+          </div>
+          <div id="awgConfigField" class="field hidden">
+            <label for="awgConfig" data-i18n="engine.awgCfgLabel">AmneziaWG (.conf) Config</label>
+            <textarea id="awgConfig" class="config-textarea" placeholder="[Interface]&#10;PrivateKey = ..." spellcheck="false"></textarea>
+          </div>
+          <div id="ovpnConfigField" class="field hidden">
+            <label for="ovpnConfig" data-i18n="engine.ovpnCfgLabel">OpenVPN / VPNGate (.ovpn) Config</label>
+            <textarea id="ovpnConfig" class="config-textarea" placeholder="Paste .ovpn profile content here..." spellcheck="false"></textarea>
+          </div>
+
 
         </section>
         <section class="section-block switches">
@@ -332,16 +364,15 @@
         <div class="about-hero"><div class="about-mark">A</div><strong>Aethon VPN</strong><small id="aboutVersion">v2.2.0</small></div>
         <section class="section-block about">
           <div class="about-row"><span data-i18n="about.version">Version</span><strong>2.2.0</strong></div>
-          <div class="about-row"><span data-i18n="about.coreVersion">Aether Core</span><strong id="aboutCoreVersion">--</strong></div>
-          <b data-i18n="about.original">Original Project: Aether</b>
-          <p data-i18n="about.originalCredit">Based on the original Aether project by CluvexStudio.</p>
-          <button class="link-button" data-external="https://github.com/CluvexStudio/Aether">github.com/CluvexStudio/Aether</button>
-          <b data-i18n="about.application">Application: Aethon VPN</b>
-          <p data-i18n="about.applicationCredit">Android/Windows application and interface developed for Aether.</p>
-          <button class="link-button" data-external="https://github.com/hamvex/AetherGUI">github.com/hamvex/AetherGUI</button>
-          <button class="link-button" id="aboutTelegram" data-i18n="about.telegram">Telegram community</button>
+          <div class="about-row"><span data-i18n="about.coreEngine">Core Engine</span><strong id="aboutCoreVersion">--</strong></div>
+          <div class="about-engine-desc">
+            <b id="aboutEngineTitle">Aether Core</b>
+            <p id="aboutEngineBody"></p>
+            <p class="about-source-note" data-i18n="about.openSourceNote">Sourced from the world's largest open-source community.</p>
+          </div>
         </section>
       </section>
+
     </main>
   </div>
 
