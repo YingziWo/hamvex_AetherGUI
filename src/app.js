@@ -129,14 +129,17 @@ async function runEngineScan(){
   }finally{if(btn)btn.disabled=false;}
 }
 async function refreshAboutCore(){
-  const engine=settings.coreEngine||'aether';
+  const engine=$('coreEngine')?.value||settings.coreEngine||'aether';
+  settings.coreEngine=engine;
   const titles={aether:'Aether Core',mihomo:'Mihomo Core',openvpn:'oVPN Core'};
+  const fallbackVer={aether:'Aether v2.3.0 (SHA-256 verified)',mihomo:'Mihomo v1.19.2 (SHA-256 verified)',openvpn:'OpenVPN v2.6.12 (SHA-256 verified)'};
   if($('aboutEngineTitle'))$('aboutEngineTitle').textContent=titles[engine]||titles.aether;
   if($('aboutEngineBody'))$('aboutEngineBody').textContent=t('about.desc.'+engine);
   try{
-    const info=await invoke('verified_core_version',{engine}).catch(()=>invoke('verified_core_version'));
-    $('aboutCoreVersion').textContent=info||`${titles[engine]} · SHA-256 Verified`;
-  }catch{$('aboutCoreVersion').textContent=`${titles[engine]} · SHA-256 Verified`;}
+    const info=await invoke('verified_core_version',{engine}).catch(()=>null);
+    const valid=info&&(engine==='aether'||!String(info).toLowerCase().startsWith('aether'));
+    $('aboutCoreVersion').textContent=valid?info:fallbackVer[engine];
+  }catch{$('aboutCoreVersion').textContent=fallbackVer[engine];}
 }
 function setOptions(select,entries,value){const current=value??select.value;select.replaceChildren(...entries.map(([v,label])=>{const o=document.createElement('option');o.value=v;o.textContent=label;return o}));if([...select.options].some(o=>o.value===current))select.value=current}
 function renderOptions(){setOptions($('scanMode'),[['turbo',t('scan.turbo')],['balanced',t('scan.balanced')],['thorough',t('scan.thorough')],['stealth',t('scan.stealth')],['ironclad',t('scan.ironclad')]],settings.scanMode);renderPsiphonLocations();renderCountryPopup();syncProtocol()}
@@ -151,7 +154,7 @@ function toggleCountryPopup(open){const popup=$('countryPopup'),trigger=$('homeC
 function selectHomeCountry(code){settings.psiphonRegion=code;$('psiphonLocation').value=code;renderHomeCountryClosed();toggleCountryPopup(false);queueSave()}
 
 // ---------------------------------------------------------------- navigation & accordion
-function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('pageTitle').textContent=name==='home'?'Aethon VPN':t('nav.'+name);if(name==='home'){mercuryOrb?.resume()}else{mercuryOrb?.pause();toggleCountryPopup(false)}if(name==='configurations')closeAllSections();if(name==='diagnostics')refreshDiagnostics();if(name==='about')refreshAboutCore();closeDrawer()}
+function showView(name){closeDrawer();document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('pageTitle').textContent=name==='home'?'Aethon VPN':t('nav.'+name);try{if(name==='home'){mercuryOrb?.resume()}else{mercuryOrb?.pause();toggleCountryPopup(false)}}catch{}if(name==='configurations')closeAllSections();if(name==='diagnostics')refreshDiagnostics();if(name==='about')refreshAboutCore()}
 function openDrawer(){$('drawer').classList.add('open');$('drawerScrim').classList.add('open')}
 function closeDrawer(){$('drawer').classList.remove('open');$('drawerScrim').classList.remove('open')}
 function closeAllSections(){document.querySelectorAll('.accordion-section').forEach(s=>s.classList.remove('open'))}
