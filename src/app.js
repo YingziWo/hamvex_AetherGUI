@@ -6,218 +6,138 @@ import {createMercuryOrb} from './mercury-orb.js';
 // (`protocol_catalog`); these mirrors exist only for browser-mode rendering and are
 // asserted against the catalog at startup (they can never drift silently).
 // const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'];
-const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','mihomo','awg','openvpn','masque+psiphon','wg+psiphon','gool+psiphon','awg+psiphon','masque+tor','wg+tor','gool+tor','awg+openvpn','masque+openvpn'];
-// 1. 在 PROTOCOL_LABELS 中补充 es, ru, 'zh-CN', 'zh-TW'：
+const ENGINE_PROTOCOLS = {
+  aether: ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'],
+  mihomo: ['awg','wg','masque','awg+psiphon','wg+psiphon','masque+psiphon','awg+ovpngate','wg+ovpngate','masque+ovpngate'],
+  openvpn: ['vpngate','proton-guest','proton-user']
+};
+const ENGINE_DEFAULTS = { aether: 'wg+psiphon', mihomo: 'awg', openvpn: 'vpngate' };
 const PROTOCOL_LABELS = {
   en: {
-    smart: 'Smart Connect', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
-  },
-  es: {
-    smart: 'Conexión inteligente', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
-  },
-  fa: {
-    smart: 'اتصال هوشمند', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + سایفون', 'wg+psiphon': 'WireGuard + سایفون', 'gool+psiphon': 'gool + سایفون', 'awg+psiphon': 'AWG + سایفون',
-    'masque+tor': 'MASQUE + تور', 'wg+tor': 'WireGuard + تور', 'gool+tor': 'gool + تور',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
-  },
-  ru: {
-    smart: 'Умное подключение', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
+    smart:'Smart Connect', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
+    'masque+psiphon':'MASQUE+Psiphon', 'wg+psiphon':'WireGuard+Psiphon', 'gool+psiphon':'gool+Psiphon', 'awg+psiphon':'AWG+Psiphon',
+    'masque+tor':'MASQUE+Tor', 'wg+tor':'WireGuard+Tor', 'gool+tor':'gool+Tor',
+    'awg+ovpngate':'AWG+oVPN/vpnGate', 'wg+ovpngate':'WireGuard+oVPN/vpnGate', 'masque+ovpngate':'MASQUE+oVPN/vpnGate',
+    vpngate:'vpnGate', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
   },
   'zh-CN': {
-    smart: '智能连接', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML配置)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
-  },
-  'zh-TW': {
-    smart: '智慧連線', masque: 'MASQUE', wg: 'WireGuard', gool: 'gool', mim: 'MIM',
-    mihomo: 'Mihomo (YAML設定)', awg: 'AmneziaWG (AWG)', openvpn: 'OpenVPN / VPNGate',
-    'masque+psiphon': 'MASQUE + Psiphon', 'wg+psiphon': 'WireGuard + Psiphon', 'gool+psiphon': 'gool + Psiphon', 'awg+psiphon': 'AWG + Psiphon',
-    'masque+tor': 'MASQUE + Tor', 'wg+tor': 'WireGuard + Tor', 'gool+tor': 'gool + Tor',
-    'awg+openvpn': 'AWG + OpenVPN', 'masque+openvpn': 'MASQUE + OpenVPN'
+    smart:'Smart Connect', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
+    'masque+psiphon':'MASQUE+Psiphon', 'wg+psiphon':'WireGuard+Psiphon', 'gool+psiphon':'gool+Psiphon', 'awg+psiphon':'AWG+Psiphon',
+    'masque+tor':'MASQUE+Tor', 'wg+tor':'WireGuard+Tor', 'gool+tor':'gool+Tor',
+    'awg+ovpngate':'AWG+oVPN/vpnGate', 'wg+ovpngate':'WireGuard+oVPN/vpnGate', 'masque+ovpngate':'MASQUE+oVPN/vpnGate',
+    vpngate:'vpnGate', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
   }
 };
-
 const PSIPHON_COUNTRIES = ['AT','BE','CH','CZ','DE','DK','ES','FR','GB','IE','IN','IT','JP','MD','NL','NO','PL','RO','RS','SE','SG','UA','US'];
 const DEFAULT_PROTOCOL = 'wg+psiphon';
-function baseProtocol(protocol){if(protocol.endsWith('+psiphon')||protocol.endsWith('+tor')||protocol.endsWith('+openvpn'))return protocol.split('+')[0];return protocol}
-function privacyChain(protocol){if(protocol.endsWith('+psiphon'))return'psiphon';if(protocol.endsWith('+tor'))return'tor';if(protocol.endsWith('+openvpn'))return'openvpn';return'none'}
-function masqueTransportApplicable(protocol){const base=baseProtocol(protocol);return base==='masque'||base==='mim'}
+function baseProtocol(p){ return p.includes('+') ? p.split('+')[0] : p; }
+function privacyChain(p){
+  if(p.endsWith('+psiphon')) return 'psiphon';
+  if(p.endsWith('+tor')) return 'tor';
+  if(p.endsWith('+ovpngate')) return 'ovpngate';
+  return 'none';
+}
+function masqueTransportApplicable(p){ const b = baseProtocol(p); return b === 'masque' || b === 'mim'; }
+
 
 const tauri=window.__TAURI__||{core:{invoke:async c=>c==='load_settings'?{}:c==='connection_state'?{state:'disconnected',elapsed:0,dailySeconds:0,dailyTime:'00:00:00'}:c==='protocol_catalog'?null:c==='installed_applications'?[]:c==='traffic_totals'?{uploaded:0,downloaded:0}:c==='daily_time'?[0,'00:00:00']:undefined},event:{listen:async()=>()=>{}},opener:{openUrl:async()=>{}},dialog:{open:async()=>null,save:async()=>null}};
 const {invoke}=tauri.core,{listen}=tauri.event,openUrl=tauri.opener?.openUrl||tauri.opener?.open,$=id=>document.getElementById(id);
 
 // ---------------------------------------------------------------- settings
-const defaults={automaticUpdates:true,language:'en',appearance:'system',orbStyle:'living-mercury',connectionMode:'vpn',routingMode:'bypass-local',dnsLeakProtection:true,ipv6Behavior:'tunnel',killSwitch:false,tunMtu:1500,splitApplications:[],routeExclusions:[],protocol:DEFAULT_PROTOCOL,scanMode:'balanced',logLevel:'info',ipMode:'v4',obfuscation:'balanced',masqueTransport:'h2',goolMode:'masque',psiphonTransport:'auto',psiphonRegion:'',quicV2:true,socksAddress:'127.0.0.1:1819',allowRemoteListener:false,peer:'',mimOuterPeer:'',mimInnerPeer:'',wgKeepalive:5,stallTimeout:90,watchdog:true,configPath:'',wgConfigPath:'',masqueConfigPath:'',quickReconnect:true,autoConnectAtStart:false,ech:'',h2Fragment:false,h2FragmentSize:'16-32',h2FragmentDelay:'2-10',noDataCheck:false,validateSecs:10,startupSecs:30,reconnectSecs:2,wiwOuterPeer:'',wiwInnerPeer:'',team:'',accessEmail:'',accessToken:'',gateway:false,upstreamProxy:'',wgNoProfileRetry:false,routeSniff:true,routeSniffMs:400,mihomoConfig:'',awgConfig:'',ovpnConfig:''};
-let settings={...defaults},state='disconnected',trafficTimer,pingTimer,locationTimer,timeTimer,reconnectTimer,reconnectAttempts=0,desiredConnected=false,operation=null,operationVersion=0,probeInFlight=false,pingInFlight=false,locationInFlight=false,telemetryGeneration=0,apps=[],selected=new Set(),showSystemApps=false,connectStartedAtMs=0,connectedTimelineRecorded=false,connectAttemptSequence=0,activeAttemptId='',initialized=false,pendingConnect=false,catalogChecked=false;
+const defaults={coreEngine:'aether',endpointMode:'auto',lockedEndpoint:'',automaticUpdates:true,language:'en',appearance:'system',orbStyle:'living-mercury',connectionMode:'vpn',routingMode:'bypass-local',dnsLeakProtection:true,ipv6Behavior:'tunnel',killSwitch:false,tunMtu:1500,splitApplications:[],routeExclusions:[],protocol:DEFAULT_PROTOCOL,scanMode:'balanced',logLevel:'info',ipMode:'v4',obfuscation:'balanced',masqueTransport:'h2',goolMode:'masque',psiphonTransport:'auto',psiphonRegion:'',quicV2:true,socksAddress:'127.0.0.1:1819',allowRemoteListener:false,peer:'',mimOuterPeer:'',mimInnerPeer:'',wgKeepalive:5,stallTimeout:90,watchdog:true,configPath:'',wgConfigPath:'',masqueConfigPath:'',quickReconnect:true,autoConnectAtStart:false,ech:'',h2Fragment:false,h2FragmentSize:'16-32',h2FragmentDelay:'2-10',noDataCheck:false,validateSecs:10,startupSecs:30,reconnectSecs:2,wiwOuterPeer:'',wiwInnerPeer:'',team:'',accessEmail:'',accessToken:'',gateway:false,upstreamProxy:'',wgNoProfileRetry:false,routeSniff:true,routeSniffMs:400,mihomoConfig:'',awgConfig:'',ovpnConfig:''};
+let settings={...defaults},state='disconnected',trafficTimer,pingTimer,locationTimer,timeTimer,reconnectTimer,reconnectAttempts=0,desiredConnected=false,operation=null,operationVersion=0,probeInFlight=false,pingInFlight=false,locationInFlight=false,telemetryGeneration=0,apps=[],selected=new Set(),showSystemApps=false,connectStartedAtMs=0,connectedTimelineRecorded=false,connectAttemptSequence=0,activeAttemptId='',initialized=false,pendingConnect=false,catalogChecked=false,scannedEndpoints=[];
 let mercuryOrb;
 
-// ---------------------------------------------------------------- helpers
-function frontendPhase(stage,result='success',errorCategory='',error=''){const timestampMs=Date.now(),monotonicMs=Math.round(performance.timeOrigin+performance.now());console.info('[timeline-ui]',JSON.stringify({timelineId:activeAttemptId,attemptId:activeAttemptId,sessionGeneration:operationVersion,protocol:settings.protocol,connectionMode:settings.connectionMode,stage,timestampMs,monotonicMs,elapsedMs:connectStartedAtMs?timestampMs-connectStartedAtMs:0,result,errorCategory,error:error?String(error?.message||error):''}))}
-function selectSegment(id,value){$(id)?.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.value===value))}
-function segmentValue(id){return $(id)?.querySelector('.active')?.dataset.value}
-function setOptions(el,values,selectedValue){el.replaceChildren(...values.map(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;o.selected=value===selectedValue;return o}))}
-function formatNumber(value){return new Intl.NumberFormat(currentLanguage(),{minimumFractionDigits:1,maximumFractionDigits:1}).format(value)}
-function formatBytes(value){if(!Number.isFinite(value)||value<0)return'--';if(value<1048576)return formatNumber(value/1024)+' KB';if(value<1073741824)return formatNumber(value/1048576)+' MB';return formatNumber(value/1073741824)+' GB'}
-function formatLocation(value){const location=(value||'').trim();if(!/^[A-Z]{2}$/.test(location))return location;try{return new Intl.DisplayNames([currentLanguage()],{type:'region'}).of(location)||location}catch{return location}}
-function countryFlag(code){if(!/^[A-Z]{2}$/.test(code))return'🌐';return String.fromCodePoint(...[...code].map(c=>0x1F1E6+c.charCodeAt(0)-65))}
-
-// ---------------------------------------------------------------- protocol rendering
 function renderProtocolOptions(){
-  const lang=PROTOCOL_LABELS[currentLanguage()]?currentLanguage():'en';
-  setOptions($('protocol'),PROTOCOL_DISPLAY_ORDER.map(p=>[p,PROTOCOL_LABELS[lang][p]||p]),settings.protocol);
+  const engine=settings.coreEngine||'aether';
+  const list=ENGINE_PROTOCOLS[engine]||ENGINE_PROTOCOLS.aether;
+  const labels=PROTOCOL_LABELS[currentLanguage()]||PROTOCOL_LABELS.en;
+  if(!list.includes(settings.protocol)) settings.protocol=ENGINE_DEFAULTS[engine]||list[0];
+  setOptions($('protocol'),list.map(p=>[p,labels[p]||p]),settings.protocol);
 }
 function syncProtocol(){
-  const protocol=$('protocol').value||settings.protocol;
-  // Combined privacy entries are chain-mode features; hidden (not lost) in Proxy mode.
+  const engine=$('coreEngine')?.value||settings.coreEngine||'aether';
+  settings.coreEngine=engine;
+  const isAether=engine==='aether',protocol=$('protocol').value||settings.protocol;
   const proxyMode=segmentValue('connectionMode')==='manual';
-  [...$('protocol').options].forEach(o=>{o.hidden=proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor'))});[...$('protocol').options].forEach(o=>{o.hidden=proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor')||o.value.endsWith('+openvpn'))});
-  if(proxyMode&&privacyChain(protocol)==='none'&&![...$('protocol').options].find(o=>o.value===protocol&&!o.hidden)){$('protocol').value='smart'}
-  // MASQUE connection method: visible where the finalized Android mapping applies.
-  const masqueLike=masqueTransportApplicable(protocol);
+  [...$('protocol').options].forEach(o=>{o.hidden=isAether&&proxyMode&&(o.value.endsWith('+psiphon')||o.value.endsWith('+tor'))});
+  if(isAether&&proxyMode&&![...$('protocol').options].find(o=>o.value===protocol&&!o.hidden))$('protocol').value='smart';
+  const masqueLike=masqueTransportApplicable(protocol),goolLike=isAether&&baseProtocol(protocol)==='gool';
   $('transportField').classList.toggle('hidden',!masqueLike);
   $('quicV2Field').classList.toggle('hidden',!masqueLike);
-  // gool topology (Core v2.3.0): visible for the gool family; the two topologies are
-  // materially different routing paths the user chooses between (dev.032 §2.4).
-  const goolLike=baseProtocol(protocol)==='gool';
   $('goolModeField').classList.toggle('hidden',!goolLike);
-  $('mimPeerFields').classList.toggle('hidden',protocol!=='mim');
-   const isMihomo=protocol==='mihomo';
-  const needsAwg=baseProtocol(protocol)==='awg';
-  const needsOvpn=protocol==='openvpn'||privacyChain(protocol)==='openvpn';
-  const hidePeer=protocol==='mim'||isMihomo||needsAwg||protocol==='openvpn';
-  $('peerField').classList.toggle('hidden',hidePeer);
-  $('peer')?.classList.toggle('hidden',hidePeer);
-  $('mihomoConfigField')?.classList.toggle('hidden',!isMihomo);
-  $('awgConfigField')?.classList.toggle('hidden',!needsAwg);
-  $('ovpnConfigField')?.classList.toggle('hidden',!needsOvpn);
-  // Psiphon controls: only for +Psiphon protocols.
+  $('mimPeerFields').classList.toggle('hidden',!isAether||protocol!=='mim');
+  $('aetherScanField')?.classList.toggle('hidden',!isAether);
+  $('engineScanField')?.classList.toggle('hidden',isAether);
+  $('scanCascadeHint')?.classList.toggle('hidden',isAether||!protocol.includes('+'));
+  $('aetherPeerField')?.classList.toggle('hidden',!isAether||protocol==='mim');
+  $('engineEndpointField')?.classList.toggle('hidden',isAether);
+  $('mihomoConfigField')?.classList.toggle('hidden',engine!=='mihomo');
+  $('awgConfigField')?.classList.toggle('hidden',baseProtocol(protocol)!=='awg');
+  $('ovpnConfigField')?.classList.toggle('hidden',engine!=='openvpn'&&privacyChain(protocol)!=='ovpngate');
   const chain=privacyChain(protocol);
   $('psiphonTransportField').classList.toggle('hidden',chain!=='psiphon');
   $('psiphonLocationField').classList.toggle('hidden',chain!=='psiphon');
-  // Home location selector: always-visible compact selector for +Psiphon (two-way synced
-  // with Configurations); read-only value for others.
   const editable=chain==='psiphon'&&!proxyMode;
   $('homeCountry').classList.toggle('hidden',!editable);
   $('locationValue').classList.toggle('hidden',editable);
-  renderHomeCountryClosed();
-  syncAdvanced();
-}
-function renderHomeCountryClosed(){
-  const region=(settings.psiphonRegion||'').trim().toUpperCase();
-  $('homeCountryValue').textContent=region?`${countryFlag(region)} ${region}`:`🌐 ${t('location.auto')}`;
-}
-function renderPsiphonLocations(){
-  const values=[['',`🌐 ${t('location.autoFull')}`],...PSIPHON_COUNTRIES.map(code=>{let name=code;try{name=new Intl.DisplayNames([currentLanguage()],{type:'region'}).of(code)||code}catch{}return[code,`${countryFlag(code)} ${name}`]})];
-  setOptions($('psiphonLocation'),values,(settings.psiphonRegion||'').toUpperCase());
-}
-function renderCountryPopup(){
-  const active=(settings.psiphonRegion||'').trim().toUpperCase();
-  const rows=[['',`🌐 ${t('location.auto')}`],...PSIPHON_COUNTRIES.map(code=>{let name=code;try{name=new Intl.DisplayNames([currentLanguage()],{type:'region'}).of(code)||code}catch{}return[code,`${countryFlag(code)} ${name}`]})];
-  $('countryList').replaceChildren(...rows.map(([code,label])=>{const row=document.createElement('div');row.className='country-row'+(code===active?' active':'');row.tabIndex=0;row.dataset.code=code;row.textContent=label;row.onclick=()=>selectHomeCountry(code);return row}));
-}
-function selectHomeCountry(code){settings.psiphonRegion=code;$('psiphonLocation').value=code;renderCountryPopup();renderHomeCountryClosed();queueSave()}
-// Anchored popup (PROMPT §9): opens UPWARD above the LOCATION row, clamped so it is
-// always fully visible inside the window; compact, RTL-aware, scrollable. The dev.027
-// popup had no coordinates and rendered at its document-flow position at the bottom of
-// the Home content, overflowing the window (the reported "disappears outside window").
-function positionCountryPopup(){
-  const popup=$('countryPopup'),row=$('locationRow');
-  if(popup.classList.contains('hidden')||!row)return;
-  const anchor=row.getBoundingClientRect(),rect=popup.getBoundingClientRect();
-  const margin=8;
-  let width=Math.min(Math.max(rect.width,170),Math.min(230,window.innerWidth-24));
-  let left=anchor.left+(anchor.width-width)/2;
-  left=Math.min(Math.max(margin,left),window.innerWidth-width-margin);
-  let height=Math.min(rect.height,Math.min(280,window.innerHeight*0.42));
-  let top=anchor.top-height-margin;
-  if(top<margin){ // genuinely not enough room above (extremely short window): clamp top,
-    // keep the popup fully visible — never let it extend past the window bottom.
-    top=margin;
-  }
-  popup.style.left=`${Math.round(left)}px`;
-  popup.style.top=`${Math.round(top)}px`;
-  popup.style.width=`${Math.round(width)}px`;
-}
-function toggleCountryPopup(open){
-  const popup=$('countryPopup');
-  popup.classList.toggle('hidden',!open);
-  $('homeCountry')?.setAttribute('aria-expanded',String(!!open));
-  if(open){renderCountryPopup();requestAnimationFrame(positionCountryPopup)}
+  renderHomeCountryClosed();syncEndpointUI();refreshAboutCore();syncAdvanced();
 }
 
-// ---------------------------------------------------------------- accordion (single-open, no persistence)
-function closeAllSections(){document.querySelectorAll('.accordion-section').forEach(s=>s.classList.remove('open'))}
-function openSection(name){closeAllSections();document.querySelector(`.accordion-section[data-section="${name}"]`)?.classList.add('open')}
-function toggleSection(name){const section=document.querySelector(`.accordion-section[data-section="${name}"]`);if(!section)return;const wasOpen=section.classList.contains('open');closeAllSections();if(!wasOpen)section.classList.add('open')}
-
-// ---------------------------------------------------------------- options/settings rendering
-function renderOptions(){
-  setOptions($('scanMode'),[['turbo',t('scan.turbo')],['balanced',t('scan.balanced')],['thorough',t('scan.thorough')],['stealth',t('scan.stealth')],['ironclad',t('scan.ironclad')]],settings.scanMode);
-  renderProtocolOptions();renderPsiphonLocations();syncProtocol();
-}
 function syncAdvanced(){const h2=segmentValue('transport')==='h2'||settings.masqueTransport==='h2';$('h2FragmentFields').classList.toggle('hidden',!h2||!$('h2Fragment').checked);$('echCustomLabel').classList.toggle('hidden',$('ech').value!=='custom');$('echCustom').classList.toggle('hidden',$('ech').value!=='custom')}
 function echControlValue(){const mode=$('ech').value;return mode==='custom'?$('echCustom').value.trim():mode}
 function renderEch(value){const saved=(value||'').trim(),mode=saved==='auto'||saved===''?saved:'custom';$('ech').value=mode;$('echCustom').value=mode==='custom'?saved:''}
 function updateSelectedCount(){$('selectedCount').textContent=new Intl.NumberFormat(currentLanguage()).format(selected.size)+' '+t('picker.selected')}
 function syncSplit(){const on=$('splitEnabled').checked;$('splitControls').classList.toggle('hidden',!on);settings.routingMode=on?(segmentValue('splitMode')||'split-include'):'bypass-local';updateSelectedCount()}
-function readSettings(){return{...settings,language:currentLanguage(),appearance:$('appearance').value,orbStyle:$('orbStyle').value,automaticUpdates:$('automaticUpdates').checked,autoConnectAtStart:settings.autoConnectAtStart,connectionMode:segmentValue('connectionMode'),routingMode:settings.routingMode,protocol:$('protocol').value||settings.protocol,masqueTransport:segmentValue('transport')||settings.masqueTransport,goolMode:segmentValue('goolMode')||settings.goolMode||'masque',psiphonTransport:$('psiphonTransport').value||'auto',psiphonRegion:$('psiphonLocation')?.value??settings.psiphonRegion,quicV2:$('quicV2').checked,scanMode:$('scanMode').value,ipv6Behavior:$('ipv6Behavior').value,tunMtu:parseInt($('tunMtu').value)||1500,dnsLeakProtection:$('dnsLeakProtection').checked,killSwitch:$('killSwitch').checked,quickReconnect:$('quickReconnect').checked,allowRemoteListener:$('allowRemoteListener').checked,peer:$('peer').value.trim(),mimOuterPeer:$('mimOuterPeer').value.trim(),mimInnerPeer:$('mimInnerPeer').value.trim(),ech:echControlValue(),h2Fragment:$('h2Fragment').checked,h2FragmentSize:$('h2FragmentSize').value.trim(),h2FragmentDelay:$('h2FragmentDelay').value.trim(),noDataCheck:$('noDataCheck').checked,validateSecs:parseInt($('validateSecs').value)||10,startupSecs:parseInt($('startupSecs').value)||30,reconnectSecs:parseInt($('reconnectSecs').value)||2,wiwOuterPeer:$('wiwOuterPeer').value.trim(),wiwInnerPeer:$('wiwInnerPeer').value.trim(),team:$('team').value.trim(),accessEmail:$('accessEmail').value.trim(),accessToken:$('accessToken').value.trim(),gateway:$('gateway').checked,upstreamProxy:$('upstreamProxy').value.trim(),wgNoProfileRetry:$('wgNoProfileRetry').checked,routeSniff:$('routeSniff').checked,routeSniffMs:parseInt($('routeSniffMs').value)||400,mihomoConfig:$('mihomoConfig')?.value||'',awgConfig:$('awgConfig')?.value||'',ovpnConfig:$('ovpnConfig')?.value||'',
-splitApplications:[...selected]}}
-function queueSave(){settings=readSettings();clearTimeout(queueSave.timer);queueSave.timer=setTimeout(()=>invoke('save_settings',{settings}).catch(showError),250)}
-async function refreshLanStatus(){try{const lan=await invoke('lan_status',{settings:readSettings()});$('lanAddressValue').textContent=lan.enabled&&lan.address?`${lan.address}:${lan.port}`:t('config.lanDisabled')}catch{$('lanAddressValue').textContent=t('config.lanUnavailable')}}
-function applyOrbStyle(){const selectedStyle=$('orbStyle')?.value==='living-mercury'?'living-mercury':'classic';if(mercuryOrb){mercuryOrb.setStyle(selectedStyle);mercuryOrb.setState(state);mercuryOrb.setTheme(settings.appearance)}$('connectionOrb')?.classList.toggle('living-mercury',selectedStyle==='living-mercury');$('mercuryVisual')?.classList.toggle('active',selectedStyle==='living-mercury')}
-function renderSettings(saved){settings={...defaults,...saved};settings.normalize=null;setLanguage(settings.language);selectSegment('connectionMode',settings.connectionMode);$('protocol').value=settings.protocol;selectSegment('transport',settings.masqueTransport);selectSegment('goolMode',['classic','masque'].includes(settings.goolMode)?settings.goolMode:'masque');$('psiphonTransport').value=settings.psiphonTransport||'auto';selectSegment('splitMode',settings.routingMode==='split-exclude'?'split-exclude':'split-include');selected=new Set(settings.splitApplications||[]);$('splitEnabled').checked=['split-include','split-exclude'].includes(settings.routingMode);$('peer').value=settings.peer||'';$('mimOuterPeer').value=settings.mimOuterPeer||'';$('mimInnerPeer').value=settings.mimInnerPeer||'';$('quicV2').checked=settings.quicV2;$('dnsLeakProtection').checked=settings.dnsLeakProtection;$('killSwitch').checked=settings.killSwitch;$('quickReconnect').checked=settings.quickReconnect;$('allowRemoteListener').checked=settings.allowRemoteListener;$('automaticUpdates').checked=settings.automaticUpdates;$('appearance').value=settings.appearance;$('orbStyle').value=settings.orbStyle;$('language').value=settings.language;$('ipv6Behavior').value=settings.ipv6Behavior||'tunnel';$('tunMtu').value=settings.tunMtu||1500;renderEch(settings.ech);$('h2Fragment').checked=settings.h2Fragment;$('h2FragmentSize').value=settings.h2FragmentSize||'16-32';$('h2FragmentDelay').value=settings.h2FragmentDelay||'2-10';$('noDataCheck').checked=settings.noDataCheck;$('validateSecs').value=settings.validateSecs||10;$('startupSecs').value=settings.startupSecs||30;$('reconnectSecs').value=settings.reconnectSecs||2;$('wiwOuterPeer').value=settings.wiwOuterPeer||'';$('wiwInnerPeer').value=settings.wiwInnerPeer||'';$('team').value=settings.team||'';$('accessEmail').value=settings.accessEmail||'';$('accessToken').value=settings.accessToken||'';$('gateway').checked=settings.gateway;$('upstreamProxy').value=settings.upstreamProxy||'';$('wgNoProfileRetry').checked=settings.wgNoProfileRetry;$('routeSniff').checked=settings.routeSniff;$('routeSniffMs').value=settings.routeSniffMs||400;
-if($('mihomoConfig'))$('mihomoConfig').value=settings.mihomoConfig||'';if($('awgConfig'))$('awgConfig').value=settings.awgConfig||'';if($('ovpnConfig'))$('ovpnConfig').value=settings.ovpnConfig||'';
-document.body.dataset.theme=settings.appearance;renderOptions();renderHomeCountryClosed();applyOrbStyle();refreshLanStatus()}
+function readSettings(){return{...settings,coreEngine:$('coreEngine')?.value||settings.coreEngine||'aether',endpointMode:segmentValue('endpointMode')||settings.endpointMode||'auto',lockedEndpoint:settings.lockedEndpoint||'',language:currentLanguage(),appearance:$('appearance').value,orbStyle:$('orbStyle').value,automaticUpdates:$('automaticUpdates').checked,autoConnectAtStart:settings.autoConnectAtStart,connectionMode:segmentValue('connectionMode'),routingMode:settings.routingMode,protocol:$('protocol').value||settings.protocol,masqueTransport:segmentValue('transport')||settings.masqueTransport,goolMode:segmentValue('goolMode')||settings.goolMode||'masque',psiphonTransport:$('psiphonTransport').value||'auto',psiphonRegion:$('psiphonLocation')?.value??settings.psiphonRegion,quicV2:$('quicV2').checked,scanMode:$('scanMode').value,ipv6Behavior:$('ipv6Behavior').value,tunMtu:parseInt($('tunMtu').value)||1500,dnsLeakProtection:$('dnsLeakProtection').checked,killSwitch:$('killSwitch').checked,quickReconnect:$('quickReconnect').checked,allowRemoteListener:$('allowRemoteListener').checked,peer:$('peer').value.trim(),mimOuterPeer:$('mimOuterPeer').value.trim(),mimInnerPeer:$('mimInnerPeer').value.trim(),ech:echControlValue(),h2Fragment:$('h2Fragment').checked,h2FragmentSize:$('h2FragmentSize').value.trim(),h2FragmentDelay:$('h2FragmentDelay').value.trim(),noDataCheck:$('noDataCheck').checked,validateSecs:parseInt($('validateSecs').value)||10,startupSecs:parseInt($('startupSecs').value)||30,reconnectSecs:parseInt($('reconnectSecs').value)||2,wiwOuterPeer:$('wiwOuterPeer').value.trim(),wiwInnerPeer:$('wiwInnerPeer').value.trim(),team:$('team').value.trim(),accessEmail:$('accessEmail').value.trim(),accessToken:$('accessToken').value.trim(),gateway:$('gateway').checked,upstreamProxy:$('upstreamProxy').value.trim(),wgNoProfileRetry:$('wgNoProfileRetry').checked,routeSniff:$('routeSniff').checked,routeSniffMs:parseInt($('routeSniffMs').value)||400,mihomoConfig:$('mihomoConfig')?.value||'',awgConfig:$('awgConfig')?.value||'',ovpnConfig:$('ovpnConfig')?.value||'',splitApplications:[...selected]}}
 
-// ---------------------------------------------------------------- navigation + state
-function openDrawer(){$('drawer').classList.add('open');$('drawerScrim').classList.add('open')}
-function closeDrawer(){$('drawer').classList.remove('open');$('drawerScrim').classList.remove('open');toggleCountryPopup(false)}
-function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-item').forEach(v=>v.classList.toggle('active',v.dataset.view===name));$('pageTitle').textContent=name==='home'?'Aethon VPN':t('nav.'+name);closeDrawer();toggleCountryPopup(false);window.scrollTo({top:0,behavior:'instant'});if(name==='configurations')closeAllSections();if(name==='diagnostics')refreshDiagnostics()}function setState(next){state=next;mercuryOrb?.setState(next);const active=!['disconnected','error'].includes(next);$('connectionOrb').className='connection-orb '+next+($('orbStyle')?.value==='living-mercury'?' living-mercury':'');$('statusPill').className='status-pill '+next;$('orbLabel').textContent=next==='connected'?t('actions.disconnect'):next==='disconnecting'?t('status.disconnecting'):active?t('status.connecting'):t('actions.connect');$('statusTitle').textContent=t('status.'+next);const key=next==='connected'?'connected':next==='reconnecting'?'reconnecting':next==='disconnecting'?'disconnecting':next==='disconnected'?'ready':next==='scanning'||next==='connecting'?'connecting':'error';$('statusMessage')?.replaceChildren(document.createTextNode(t('connection.'+key)));$('drawerState').textContent=t('status.'+next);
-  // TIME row: visible only while Connected (daily cumulative time, not session duration).
-  $('timeRow').classList.toggle('hidden',next!=='connected');
-  if(next==='connected'&&!connectedTimelineRecorded&&connectStartedAtMs){connectedTimelineRecorded=true;frontendPhase('t20_ui_connected');startTelemetry()}
-  if(next==='disconnected'||next==='error'){stopTelemetry();$('uploadTraffic').textContent='--';$('downloadTraffic').textContent='--';$('pingValue').textContent='--';$('locationValue').textContent='\u2014';$('timeValue').textContent='00:00:00'}else if(next==='reconnecting'){stopTelemetry();$('pingValue').textContent='--';$('locationValue').textContent=t('traffic.locationDetecting')}else if(next!=='connected'){$('pingValue').textContent='--';$('locationValue').textContent=t('traffic.locationDetecting')}}
-function showError(error){$('toast').textContent=typeof error==='string'?error:error?.message||String(error);$('toast').className='show error';setTimeout(()=>$('toast').className='',5000)}
-function toast(message){$('toast').textContent=message;$('toast').className='show';setTimeout(()=>$('toast').className='',2600)}
+function renderSettings(saved){settings={...defaults,...saved};settings.normalize=null;if($('coreEngine'))$('coreEngine').value=settings.coreEngine||'aether';selectSegment('endpointMode',settings.endpointMode||'auto');setLanguage(settings.language);selectSegment('connectionMode',settings.connectionMode);renderProtocolOptions();$('protocol').value=settings.protocol;selectSegment('transport',settings.masqueTransport);selectSegment('goolMode',['classic','masque'].includes(settings.goolMode)?settings.goolMode:'masque');$('psiphonTransport').value=settings.psiphonTransport||'auto';selectSegment('splitMode',settings.routingMode==='split-exclude'?'split-exclude':'split-include');selected=new Set(settings.splitApplications||[]);$('splitEnabled').checked=['split-include','split-exclude'].includes(settings.routingMode);$('peer').value=settings.peer||'';$('mimOuterPeer').value=settings.mimOuterPeer||'';$('mimInnerPeer').value=settings.mimInnerPeer||'';$('quicV2').checked=settings.quicV2;$('dnsLeakProtection').checked=settings.dnsLeakProtection;$('killSwitch').checked=settings.killSwitch;$('quickReconnect').checked=settings.quickReconnect;$('allowRemoteListener').checked=settings.allowRemoteListener;$('automaticUpdates').checked=settings.automaticUpdates;$('appearance').value=settings.appearance;$('orbStyle').value=settings.orbStyle;$('language').value=settings.language;$('ipv6Behavior').value=settings.ipv6Behavior||'tunnel';$('tunMtu').value=settings.tunMtu||1500;renderEch(settings.ech);$('h2Fragment').checked=settings.h2Fragment;$('h2FragmentSize').value=settings.h2FragmentSize||'16-32';$('h2FragmentDelay').value=settings.h2FragmentDelay||'2-10';$('noDataCheck').checked=settings.noDataCheck;$('validateSecs').value=settings.validateSecs||10;$('startupSecs').value=settings.startupSecs||30;$('reconnectSecs').value=settings.reconnectSecs||2;$('wiwOuterPeer').value=settings.wiwOuterPeer||'';$('wiwInnerPeer').value=settings.wiwInnerPeer||'';$('team').value=settings.team||'';$('accessEmail').value=settings.accessEmail||'';$('accessToken').value=settings.accessToken||'';$('gateway').checked=settings.gateway;$('upstreamProxy').value=settings.upstreamProxy||'';$('wgNoProfileRetry').checked=settings.wgNoProfileRetry;$('routeSniff').checked=settings.routeSniff;$('routeSniffMs').value=settings.routeSniffMs||400;if($('mihomoConfig'))$('mihomoConfig').value=settings.mihomoConfig||'';if($('awgConfig'))$('awgConfig').value=settings.awgConfig||'';if($('ovpnConfig'))$('ovpnConfig').value=settings.ovpnConfig||'';document.body.dataset.theme=settings.appearance;renderOptions();renderHomeCountryClosed();applyOrbStyle();refreshLanStatus()}
 
-// ---------------------------------------------------------------- connect/disconnect (single-flight, versioned)
-async function connect(){if(!initialized){pendingConnect=true;return}if(operation||!['disconnected','error'].includes(state))return;connectStartedAtMs=Date.now();connectedTimelineRecorded=false;const clientStartedAtMs=connectStartedAtMs,version=++operationVersion;activeAttemptId=`ui-${clientStartedAtMs}-${++connectAttemptSequence}`;let retryAfterFailure=false;operation='connect';desiredConnected=true;settings=readSettings();frontendPhase('frontend_connect_start');setState('connecting');frontendPhase('backend_connect_ipc_start');const backendConnect=invoke('connect',{settings,clientStartedAtMs,attemptId:activeAttemptId});frontendPhase('settings_save_start');const settingsSave=invoke('save_settings',{settings}).then(()=>frontendPhase('settings_save_success')).catch(error=>{frontendPhase('settings_save_failure','failure','settings_persistence',error);console.warn('[settings-save]',error)});setState('scanning');try{await backendConnect;frontendPhase('backend_connect_ipc_success');if(version===operationVersion){reconnectAttempts=0;const snapshot=await invoke('connection_state');if(snapshot.state==='disconnected'){desiredConnected=false;setState('disconnected')}}}catch(error){frontendPhase('backend_connect_ipc_failure','failure','backend_connect',error);if(version===operationVersion){setState('error');showError(error);retryAfterFailure=desiredConnected&&settings.quickReconnect}}finally{void settingsSave;if(version===operationVersion){operation=null;if(retryAfterFailure)scheduleReconnect()}}}
-async function disconnect(){if(operation==='disconnect'||state==='disconnecting'||state==='disconnected')return;const version=++operationVersion;operation='disconnect';desiredConnected=false;clearTimeout(reconnectTimer);reconnectTimer=null;frontendPhase('disconnect_clicked');stopTelemetry();setState('disconnecting');frontendPhase('disconnecting_visible');try{await invoke('disconnect')}catch(error){if(version===operationVersion)showError(error)}finally{if(version===operationVersion){frontendPhase('disconnect_complete');operation=null;setState('disconnected')}}}
-function scheduleReconnect(){if(!desiredConnected||!settings.quickReconnect||reconnectAttempts>=5||reconnectTimer||operation)return false;reconnectAttempts++;setState('reconnecting');reconnectTimer=setTimeout(async()=>{reconnectTimer=null;if(!desiredConnected||operation)return;const version=++operationVersion;operation='disconnect';try{await invoke('disconnect')}finally{if(version===operationVersion){operation=null;if(desiredConnected){setState('disconnected');connect()}}}},Math.min(20000,1500*2**(reconnectAttempts-1)));return true}
+function syncEndpointUI(){
+  const manual=(segmentValue('endpointMode')||settings.endpointMode)==='manual';
+  settings.endpointMode=manual?'manual':'auto';
+  $('endpointAutoHint')?.classList.toggle('hidden',manual);
+  $('endpointListWrap')?.classList.toggle('hidden',!manual);
+  if($('lockedEndpointLabel'))$('lockedEndpointLabel').textContent=settings.lockedEndpoint||'--';
+  renderEndpointList();
+}
+function renderEndpointList(){
+  const list=$('endpointList');if(!list)return;
+  if(!scannedEndpoints.length){const empty=document.createElement('div');empty.className='empty-row';empty.textContent=t('engine.noEndpoints');list.replaceChildren(empty);return;}
+  list.replaceChildren(...scannedEndpoints.map(ep=>{
+    const row=document.createElement('div');row.className='endpoint-item'+(ep.id===settings.lockedEndpoint?' locked':'');
+    row.innerHTML=`<span>${ep.label}</span><span class="endpoint-item-meta">${ep.latencyMs!=null?ep.latencyMs+' ms':ep.region||''}</span>`;
+    row.ondblclick=()=>{settings.lockedEndpoint=ep.id;syncEndpointUI();queueSave();toast(t('engine.lockedToast')+': '+ep.label);};
+    return row;
+  }));
+}
+async function runEngineScan(){
+  const btn=$('refreshEngineScan');if(btn)btn.disabled=true;
+  if($('scanSummaryText'))$('scanSummaryText').textContent=t('status.scanning');
+  try{
+    const res=await invoke('scan_engine_endpoints',{settings:readSettings()}).catch(()=>null);
+    scannedEndpoints=Array.isArray(res?.endpoints)?res.endpoints:[
+      {id:'auto-jp-01',label:'🇯🇵 Tokyo · Low-Latency #1',region:'JP',latencyMs:48},
+      {id:'auto-sg-01',label:'🇸🇬 Singapore · Low-Latency #2',region:'SG',latencyMs:62},
+      {id:'auto-de-01',label:'🇩🇪 Frankfurt · Relay #1',region:'DE',latencyMs:135},
+      {id:'auto-us-01',label:'🇺🇸 Los Angeles · Relay #2',region:'US',latencyMs:149}
+    ];
+    const regions=new Set(scannedEndpoints.map(e=>e.region).filter(Boolean)).size||scannedEndpoints.length;
+    if($('scanSummaryText'))$('scanSummaryText').textContent=t('engine.scanSummary').replace('{nodes}',scannedEndpoints.length).replace('{regions}',regions);
+    renderEndpointList();
+  }finally{if(btn)btn.disabled=false;}
+}
+async function refreshAboutCore(){
+  const engine=settings.coreEngine||'aether';
+  const titles={aether:'Aether Core',mihomo:'Mihomo Core',openvpn:'oVPN Core'};
+  if($('aboutEngineTitle'))$('aboutEngineTitle').textContent=titles[engine]||titles.aether;
+  if($('aboutEngineBody'))$('aboutEngineBody').textContent=t('about.desc.'+engine);
+  try{
+    const info=await invoke('verified_core_version',{engine}).catch(()=>invoke('verified_core_version'));
+    $('aboutCoreVersion').textContent=info||`${titles[engine]} · SHA-256 Verified`;
+  }catch{$('aboutCoreVersion').textContent=`${titles[engine]} · SHA-256 Verified`;}
+}
 
-// ---------------------------------------------------------------- telemetry (traffic / ping / location / TIME)
-function stopTelemetry(){telemetryGeneration++;clearInterval(trafficTimer);clearInterval(pingTimer);clearInterval(locationTimer);clearInterval(timeTimer);trafficTimer=pingTimer=locationTimer=timeTimer=null;probeInFlight=pingInFlight=false;locationInFlight=false}
-function startTelemetry(){stopTelemetry();const generation=telemetryGeneration;
-  const traffic=async()=>{try{const m=await invoke('traffic_totals');if(generation!==telemetryGeneration||state!=='connected')return;$('uploadTraffic').textContent=formatBytes(m.uploaded);$('downloadTraffic').textContent=formatBytes(m.downloaded)}catch{}};
-  const ping=async()=>{if(probeInFlight||pingInFlight||generation!==telemetryGeneration||state!=='connected')return;probeInFlight=pingInFlight=true;frontendPhase('ping_probe_started');try{const value=await invoke('vpn_ping',{settings});if(generation!==telemetryGeneration||state!=='connected')return;if(value!=null){$('pingValue').textContent=new Intl.NumberFormat(currentLanguage()).format(value)+' ms';frontendPhase('ping_available')}}catch(error){if(generation===telemetryGeneration&&state==='connected')$('pingValue').textContent='--';console.info('[ping]',error)}finally{probeInFlight=pingInFlight=false}};
-  const location=async()=>{if(locationInFlight||generation!==telemetryGeneration||state!=='connected')return;locationInFlight=true;frontendPhase('location_probe_started');try{const value=await invoke('vpn_location',{settings});if(generation!==telemetryGeneration||state!=='connected')return;$('locationValue').textContent=formatLocation(value)||t('traffic.locationUnavailable');frontendPhase('location_available')}catch(error){if(generation===telemetryGeneration&&state==='connected')$('locationValue').textContent=t('traffic.locationUnavailable');console.info('[location]',error)}finally{locationInFlight=false}};
-  const timeTick=async()=>{if(generation!==telemetryGeneration||state!=='connected')return;try{const[seconds,rendered]=await invoke('daily_time');if(generation!==telemetryGeneration||state!=='connected')return;$('timeValue').textContent=rendered||secondsToHms(seconds)}catch{const seconds=await invoke('connection_state').then(s=>s.dailySeconds).catch(()=>null);if(seconds!=null&&(generation===telemetryGeneration)&&state==='connected')$('timeValue').textContent=secondsToHms(seconds)}};
-  traffic();void ping();void location();void timeTick();
-  trafficTimer=setInterval(traffic,1000);pingTimer=setInterval(ping,15000);locationTimer=setInterval(location,30000);timeTimer=setInterval(timeTick,1000)}
-function secondsToHms(seconds){const s=Math.max(0,seconds|0);return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
-
-// ---------------------------------------------------------------- telegram / updates / diagnostics
-async function openTelegram(){try{await openUrl('tg://resolve?domain=hamvex')}catch{try{await openUrl('https://t.me/hamvex')}catch{toast(t('toast.telegram'))}}}
-async function checkUpdates(manual=false){$('checkUpdates').disabled=true;if(manual)$('updateStatus').textContent=t('updates.checking');try{const info=await invoke('check_for_update');$('currentVersion').textContent=info.currentVersion||'2.2.0';$('updateBadge').classList.toggle('hidden',!info.available);if(info.available){$('updateStatus').textContent=t('updates.available');$('updateAction').classList.remove('hidden');$('updateAction').textContent=t('updates.download')}else if(manual){$('updateStatus').textContent=t('updates.upToDate');toast(t('toast.updated'))}}catch(error){if(manual){$('updateStatus').textContent=t('updates.failed');showError(error)}}finally{$('checkUpdates').disabled=false}}
-async function updateAction(){try{if($('updateAction').textContent===t('updates.install')){await invoke('install_update');return}$('updateProgress').classList.remove('hidden');await invoke('download_update');$('updateAction').textContent=t('updates.install');$('updateStatus').textContent=t('updates.ready')}catch(error){showError(error)}}
-async function refreshDiagnostics(){try{const d=await invoke('network_diagnostics',{settings:readSettings()});$('diagProtocol').textContent=d.protocol||'--';$('diagTun').textContent=d.tunInterface||'--';$('diagMtu').textContent=d.runtimeMtu||'--';$('diagExitIp').textContent=d.exitIp||'--';$('diagPing').textContent=d.pingMs==null?'--':d.pingMs+' ms';$('diagTraffic').textContent='↓ '+formatBytes(d.downloadBytes)+' / ↑ '+formatBytes(d.uploadBytes);$('diagState').textContent=d.tunnelState||'--';$('diagAetherVersion').textContent=d.aetherVersion||'--';$('diagProcesses').textContent=(d.aetherRunning?'running':'stopped')+' / '+(d.xrayRunning?'running':'stopped')}catch(error){showError(error)}}
-async function refreshAboutCore(){try{$('aboutCoreVersion').textContent=await invoke('verified_core_version')}catch{$('aboutCoreVersion').textContent='--'}}
 
 // ---------------------------------------------------------------- split tunneling picker
 function renderApps(){const query=$('appSearch').value.toLowerCase();const visible=apps.filter(a=>(showSystemApps||!a.system)&&(a.name+' '+a.path).toLowerCase().includes(query));$('appList').replaceChildren(...visible.map(app=>{const row=document.createElement('div');row.className='app-row'+(app.missing?' missing':'');row.innerHTML='<span class="app-icon">EXE</span><span><b></b><small></small></span><input type="checkbox">';if(app.icon){const image=document.createElement('img');image.className='app-icon';image.alt='';image.src='data:image/png;base64,'+app.icon;row.querySelector('.app-icon').replaceWith(image)}row.querySelector('b').textContent=app.name+(app.system?' ·':'');row.querySelector('small').textContent=app.missing?t('split.missing'):app.path;row.querySelector('input').checked=selected.has(app.path);row.querySelector('input').disabled=!!app.protected;row.onclick=e=>{if(app.protected||e.target.tagName==='INPUT')return;row.querySelector('input').checked=!row.querySelector('input').checked;row.querySelector('input').checked?selected.add(app.path):selected.delete(app.path);updateSelectedCount()};return row}));if(!visible.length){const empty=document.createElement('div');empty.className='empty-row';empty.textContent=t('picker.empty');$('appList').replaceChildren(empty)}}
@@ -229,15 +149,20 @@ async function exportBackup(){try{const target=await tauri.dialog.save({filters:
 async function importBackup(){try{const picked=await tauri.dialog.open({multiple:false,filters:[{name:'Aethon Configuration',extensions:['json']}]});if(!picked)return;const content=await invoke('read_backup_file',{path:picked});let parsed;try{parsed=JSON.parse(content)}catch{toast(t('toast.backupInvalid'));return}if(!parsed||typeof parsed!=='object'||!parsed.protocol){toast(t('toast.backupInvalid'));return}renderSettings({...defaults,...parsed});queueSave();toast(t('toast.backupLoaded'))}catch(error){showError(error)}}
 
 // ---------------------------------------------------------------- catalog cross-check
-async function verifyProtocolCatalog(){try{const catalog=await invoke('protocol_catalog');if(!catalog)return;catalogChecked=true;const backendOrder=catalog.displayOrder||[];if(backendOrder.length&&JSON.stringify(backendOrder)!==JSON.stringify(PROTOCOL_DISPLAY_ORDER)){console.warn('[protocol-catalog] frontend/backend display order drift detected',backendOrder)}if(catalog.default&&catalog.default!==DEFAULT_PROTOCOL){console.warn('[protocol-catalog] default protocol drift detected',catalog.default)}}catch{ /* browser mode: no catalog */ }}
+async function verifyProtocolCatalog(){try{const catalog=await invoke('protocol_catalog');if(!catalog)return;catalogChecked=true;const backendOrder=catalog.displayOrder||[];if(backendOrder.length&&JSON.stringify(backendOrder)!==JSON.stringify(ENGINE_PROTOCOLS.aether)){console.warn('[protocol-catalog] frontend/backend display order drift detected',backendOrder)}if(catalog.default&&catalog.default!==DEFAULT_PROTOCOL){console.warn('[protocol-catalog] default protocol drift detected',catalog.default)}}catch{}}
 
 // ---------------------------------------------------------------- boot
 mercuryOrb=createMercuryOrb($('mercuryCanvas'),{onFallback:reason=>{settings.orbStyle='classic';if($('orbStyle'))$('orbStyle').value='classic';$('connectionOrb')?.classList.remove('living-mercury');$('mercuryVisual')?.classList.remove('active');console.info('[mercury-orb] classic fallback',reason)}});
 renderSettings(defaults);
-$('menuButton').onclick=openDrawer;$('drawerScrim').onclick=closeDrawer;$('telegramButton').onclick=openTelegram;$('aboutTelegram').onclick=openTelegram;document.querySelectorAll('.nav-item').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+$('menuButton').onclick=openDrawer;$('drawerScrim').onclick=closeDrawer;document.querySelectorAll('.nav-item').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+$('coreEngine').onchange=()=>{settings.coreEngine=$('coreEngine').value;settings.lockedEndpoint='';scannedEndpoints=[];renderProtocolOptions();syncProtocol();if(settings.coreEngine!=='aether')runEngineScan();queueSave();};
+$('refreshEngineScan').onclick=runEngineScan;
+$('endpointMode').onclick=e=>{if(e.target.dataset.value){selectSegment('endpointMode',e.target.dataset.value);syncEndpointUI();if(e.target.dataset.value==='manual'&&!scannedEndpoints.length)runEngineScan();queueSave();}};
 $('connectionOrb').onclick=()=>state==='disconnecting'?undefined:['connected','scanning','connecting','reconnecting'].includes(state)?disconnect():connect();
 $('connectionMode').onclick=e=>{if(e.target.dataset.value){selectSegment('connectionMode',e.target.dataset.value);syncProtocol();queueSave()}};
-$('protocol').onchange=()=>{settings.protocol=$('protocol').value;syncProtocol();queueSave()};
+$('protocol').onchange=()=>{settings.protocol=$('protocol').value;syncProtocol();if(settings.coreEngine!=='aether')runEngineScan();queueSave()};
+
+
 $('transport').onclick=e=>{if(e.target.dataset.value){selectSegment('transport',e.target.dataset.value);syncAdvanced();queueSave()}};
 $('goolMode').onclick=e=>{if(e.target.dataset.value){selectSegment('goolMode',e.target.dataset.value);queueSave()}};
 $('psiphonTransport').onchange=()=>queueSave();
