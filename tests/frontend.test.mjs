@@ -929,7 +929,7 @@ test('dev.032: gool topology is a real user-selectable setting end-to-end (UI, s
   assert.match(app, /selectSegment\('goolMode'/);
   // Conditional visibility: shown for gool bases exactly like the MASQUE method.
   assert.match(app, /\$\('goolModeField'\)\.classList\.toggle\('hidden',!goolLike\)/);
-  assert.match(app, /const goolLike=isAether&&baseProtocol\(protocol\)==='gool'/);
+  assert.match(app, /goolLike=isAether&&baseProtocol\(protocol\)==='gool'/);
   // The segment control is WIRED: a real click selects and persists (the initially
   // missing handler made the control a dead switch — PROMPT §2.2 dead-entry class).
   assert.match(app, /\$\('goolMode'\)\.onclick=e=>\{if\(e\.target\.dataset\.value\)\{selectSegment\('goolMode',e\.target\.dataset\.value\);queueSave\(\)\}\}/);
