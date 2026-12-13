@@ -154,7 +154,7 @@ function toggleCountryPopup(open){const popup=$('countryPopup'),trigger=$('homeC
 function selectHomeCountry(code){settings.psiphonRegion=code;$('psiphonLocation').value=code;renderHomeCountryClosed();toggleCountryPopup(false);queueSave()}
 
 // ---------------------------------------------------------------- navigation & accordion
-function showView(name){closeDrawer();document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('pageTitle').textContent=name==='home'?'Aethon VPN':t('nav.'+name);try{if(name==='home'){mercuryOrb?.resume()}else{mercuryOrb?.pause();toggleCountryPopup(false)}}catch{}if(name==='configurations')closeAllSections();if(name==='diagnostics')refreshDiagnostics();if(name==='about')refreshAboutCore()}
+function showView(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===name));closeDrawer();$('pageTitle').textContent=name==='home'?'Aethon VPN':t('nav.'+name);try{if(name==='home'){mercuryOrb?.resume()}else{mercuryOrb?.pause();toggleCountryPopup(false)}}catch{}if(name==='configurations')closeAllSections();if(name==='diagnostics')refreshDiagnostics();if(name==='about')refreshAboutCore()}
 function openDrawer(){$('drawer').classList.add('open');$('drawerScrim').classList.add('open')}
 function closeDrawer(){$('drawer').classList.remove('open');$('drawerScrim').classList.remove('open')}
 function closeAllSections(){document.querySelectorAll('.accordion-section').forEach(s=>s.classList.remove('open'))}
