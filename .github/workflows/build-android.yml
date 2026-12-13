@@ -1,0 +1,108 @@
+name: Android Debug Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK
+        shell: pwsh
+        run: |
+          $sdkManager = Get-ChildItem -Path @(
+            (Join-Path $env:ANDROID_HOME 'cmdline-tools'),
+            (Join-Path $env:ANDROID_SDK_ROOT 'cmdline-tools')
+          ) -Filter 'sdkmanager.bat' -File -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sdkManager) { throw 'Android sdkmanager.bat was not found on the hosted runner.' }
+          & $sdkManager 'ndk;27.2.12479018'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch verified Android native assets
+        run: npm run fetch:android
+
+      - name: Prepare Android signing key
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if (-not $env:ANDROID_KEYSTORE_BASE64) { throw 'ANDROID_KEYSTORE_BASE64 is not configured.' }
+          New-Item -ItemType Directory -Force android/.android-signing | Out-Null
+          [IO.File]::WriteAllBytes("android/.android-signing/firstham-aethergui.jks", [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
+
+      - name: Build signed Android APK
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_PATH: .android-signing/firstham-aethergui.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: npm run build:android
+
+      - name: Remove the Android signing key from the workspace
+        if: always() && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          if (Test-Path android/.android-signing) {
+            Remove-Item -LiteralPath android/.android-signing -Recurse -Force
+          }
+
+      - name: Validate Android pull request build
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          Set-Location android
+          ./gradlew.bat assembleDebug
+
+      - name: Stage Android ARMv7 artifact
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          Copy-Item android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk "release/Aethon-VPN-v${version}-Android-ARMv7.apk"
+          
+          # 后续调试增加其他包时，取消以下对应注释即可：
+          # Copy-Item android/app/build/outputs/apk/release/app-arm64-v8a-release.apk "release/Aethon-VPN-v${version}-Android-ARM64.apk"
+          # Copy-Item android/app/build/outputs/apk/release/app-universal-release.apk "release/Aethon-VPN-v${version}-Android-Universal.apk"
+          # Copy-Item android/app/build/outputs/apk/release/app-x86_64-release.apk "release/Aethon-VPN-v${version}-Android-x86_64.apk"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: Aethon-Android-ARMv7
+          path: release/Aethon-VPN-v*-Android-ARMv7.apk
+          if-no-files-found: error
