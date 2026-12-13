@@ -148,12 +148,29 @@ const en = {
   'about.application': 'Application: Aethon VPN',
   'about.applicationCredit': 'Android/Windows application and interface developed for Aether.',
   'about.version': 'Version', 'about.coreVersion': 'Aether Core',
-  'about.telegram': 'Telegram community',
+  'about.coreEngine': 'Core Engine',
+  'about.openSourceNote': 'Sourced from the world\'s largest open-source community.',
+  'about.desc.aether': 'Aether Core provides multi-protocol obfuscated tunneling including Smart Connect, MASQUE, WireGuard, gool, MIM, and built-in Psiphon/Tor privacy chains.',
+  'about.desc.mihomo': 'Mihomo Core delivers rule-based traffic routing, automatic latency probing, and hybrid tunneling combining AWG, WireGuard, MASQUE with Psiphon or oVPN/vpnGate chains.',
+  'about.desc.openvpn': 'oVPN Core provides standard TLS/UDP virtual private networking with one-click access to vpnGate public relays and Proton OpenVPN profiles.',
+  'engine.scanRefresh': 'Scan & Refresh',
+  'engine.scanSummary': '{nodes} nodes · {regions} regions available',
+  'engine.cascadeHint': 'Prefix auto-locks lowest-latency node; suffix follows scan & endpoint selection',
+  'engine.manualSelect': 'Manual Select',
+  'engine.autoHint': 'Automatic: selects lowest-latency reachable node and fails over automatically on disconnect.',
+  'engine.dblClickHint': 'Double-click to lock node/region (auto-failover disabled)',
+  'engine.noEndpoints': 'Click Scan & Refresh to probe reachable nodes or regions',
+  'engine.lockedToast': 'Locked endpoint',
+  'engine.mihomoCfgLabel': 'Mihomo / Clash YAML or Subscription',
+  'engine.awgCfgLabel': 'AmneziaWG (.conf) Config',
+  'engine.ovpnCfgLabel': 'OpenVPN (.ovpn) Profile',
+
 
   // Picker / toasts
   'picker.empty': 'No applications found', 'picker.added': 'Executable added', 'picker.selected': 'selected',
-  'toast.updated': 'Aethon is up to date', 'toast.telegram': 'Telegram is unavailable; opened the browser.',
+  'toast.updated': 'Aethon is up to date',
   'toast.backupSaved': 'Configuration exported', 'toast.backupLoaded': 'Configuration imported', 'toast.backupInvalid': 'The backup file is not valid',
+
 };
 
 const fa = {
@@ -301,11 +318,28 @@ const fa = {
   'about.application': 'برنامه: Aethon VPN',
   'about.applicationCredit': 'برنامه و رابط Android/Windows توسعه‌یافته برای Aether.',
   'about.version': 'نسخه', 'about.coreVersion': 'هسته Aether',
-  'about.telegram': 'جامعه تلگرام',
+  'about.coreEngine': 'موتور هسته',
+  'about.openSourceNote': 'برگرفته از بزرگ‌ترین جامعه متن‌باز جهان.',
+  'about.desc.aether': 'هسته Aether تونل‌سازی چندپروتکلی مبهم‌سازی‌شده شامل اتصال هوشمند، MASQUE، WireGuard، gool، MIM و زنجیره‌های حریم خصوصی Psiphon/Tor را ارائه می‌دهد.',
+  'about.desc.mihomo': 'هسته Mihomo مسیریابی مبتنی بر قوانین، سنجش خودکار تأخیر و تونل‌های ترکیبی AWG، WireGuard و MASQUE را با زنجیره Psiphon یا oVPN/vpnGate فراهم می‌کند.',
+  'about.desc.openvpn': 'هسته oVPN شبکه خصوصی مجازی استاندارد OpenVPN را با دسترسی سریع به رله‌های عمومی vpnGate و پروفایل‌های Proton ارائه می‌دهد.',
+  'engine.scanRefresh': 'اسکن و به‌روزرسانی',
+  'engine.scanSummary': 'در دسترس: {nodes} گره · {regions} منطقه',
+  'engine.cascadeHint': 'پیشوند به‌طور خودکار کم‌تأخیرترین گره را قفل می‌کند؛ پسوند از اسکن و انتخاب زیر پیروی می‌کند',
+  'engine.manualSelect': 'انتخاب دستی',
+  'engine.autoHint': 'خودکار: کم‌تأخیرترین گره در دسترس را انتخاب کرده و هنگام قطعی به‌طور خودکار تغییر می‌دهد.',
+  'engine.dblClickHint': 'برای قفل کردن گره/منطقه دوبار کلیک کنید (تغییر خودکار غیرفعال است)',
+  'engine.noEndpoints': 'برای یافتن گره‌ها یا مناطق در دسترس روی «اسکن و به‌روزرسانی» کلیک کنید',
+  'engine.lockedToast': 'نقطه پایانی قفل شد',
+  'engine.mihomoCfgLabel': 'پیکربندی YAML یا اشتراک Mihomo / Clash',
+  'engine.awgCfgLabel': 'پیکربندی AmneziaWG (.conf)',
+  'engine.ovpnCfgLabel': 'پروفایل OpenVPN (.ovpn)',
+
+  
 
   // انتخاب‌گر و پیام‌ها
   'picker.empty': 'برنامه‌ای پیدا نشد', 'picker.added': 'فایل اجرایی افزوده شد', 'picker.selected': 'انتخاب‌شده',
-  'toast.updated': 'Aethon به‌روز است', 'toast.telegram': 'تلگرام در دسترس نیست؛ مرورگر باز شد.',
+  'toast.updated': 'Aethon به‌روز است',
   'toast.backupSaved': 'پیکربندی برون‌بری شد', 'toast.backupLoaded': 'پیکربندی بازیابی شد', 'toast.backupInvalid': 'فایل پشتیبان معتبر نیست',
 };
 
@@ -435,10 +469,27 @@ const zhCN = {
   'about.application': '应用程序：Aethon VPN',
   'about.applicationCredit': '专为 Aether 开发的 Android/Windows 客户端与界面。',
   'about.version': '版本', 'about.coreVersion': 'Aether 核心',
-  'about.telegram': 'Telegram 社区',
+  'about.coreEngine': '核心引擎',
+  'about.openSourceNote': '核心组件源自全球最大的开源社区。',
+  'about.desc.aether': 'Aether Core 提供多协议混淆隧道能力，完整支持智能连接、MASQUE、WireGuard、gool、MIM 以及内置 Psiphon/Tor 隐私链组合。',
+  'about.desc.mihomo': 'Mihomo Core 提供智能规则分流、自动延迟测速，以及 AWG、WireGuard、MASQUE 与 Psiphon 或 oVPN/vpnGate 级联的混合隧道能力。',
+  'about.desc.openvpn': 'oVPN Core 提供标准 OpenVPN 虚拟专网能力，支持一键接入 vpnGate 公共中继节点与 Proton 配置文件。',
+  'engine.scanRefresh': '刷新探测',
+  'engine.scanSummary': '当前网络可用：{nodes} 个节点 · {regions} 个地区',
+  'engine.cascadeHint': '组合协议前缀自动锁定最低延时节点；后缀节点/地区受扫描与下方选择控制',
+  'engine.manualSelect': '手动选择',
+  'engine.autoHint': '自动模式：优选最低延时可通达节点，断流时自动切换节点或地区。',
+  'engine.dblClickHint': '双击列表项锁定节点/地区（手动模式下不自动断流切换）',
+  'engine.noEndpoints': '请点击上方“刷新探测”获取当前网络可用节点或地区',
+  'engine.lockedToast': '已锁定节点',
+  'engine.mihomoCfgLabel': 'Mihomo / Clash YAML 或订阅配置',
+  'engine.awgCfgLabel': 'AmneziaWG (.conf) 配置',
+  'engine.ovpnCfgLabel': 'OpenVPN (.ovpn) 配置文件',
+
+  
 
   'picker.empty': '未找到应用程序', 'picker.added': '已添加可执行文件', 'picker.selected': '项已选',
-  'toast.updated': 'Aethon 已是最新版本', 'toast.telegram': '无法唤起 Telegram，已在浏览器中打开。',
+  'toast.updated': 'Aethon 已是最新版本',
   'toast.backupSaved': '配置已导出', 'toast.backupLoaded': '配置已导入', 'toast.backupInvalid': '备份文件无效',
 };
 
@@ -568,10 +619,27 @@ const zhTW = {
   'about.application': '應用程式：Aethon VPN',
   'about.applicationCredit': '專為 Aether 開發的 Android/Windows 用戶端與介面。',
   'about.version': '版本', 'about.coreVersion': 'Aether 核心',
-  'about.telegram': 'Telegram 社群',
+  'about.coreEngine': '核心引擎',
+  'about.openSourceNote': '核心元件源自全球最大的開源社群。',
+  'about.desc.aether': 'Aether Core 提供多協定混淆通道能力，完整支援智慧連線、MASQUE、WireGuard、gool、MIM 以及內建 Psiphon/Tor 隱私鏈組合。',
+  'about.desc.mihomo': 'Mihomo Core 提供智慧規則分流、自動延遲測速，以及 AWG、WireGuard、MASQUE 與 Psiphon 或 oVPN/vpnGate 級聯的混合通道能力。',
+  'about.desc.openvpn': 'oVPN Core 提供標準 OpenVPN 虛擬私人網路能力，支援一鍵接入 vpnGate 公共中繼節點與 Proton 設定檔。',
+  'engine.scanRefresh': '重新整理探測',
+  'engine.scanSummary': '目前網路可用：{nodes} 個節點 · {regions} 個地區',
+  'engine.cascadeHint': '組合協定前綴自動鎖定最低延遲節點；後綴節點/地區受掃描與下方選擇控制',
+  'engine.manualSelect': '手動選擇',
+  'engine.autoHint': '自動模式：優選最低延遲可通達節點，斷線時自動切換節點或地區。',
+  'engine.dblClickHint': '雙擊清單項目鎖定節點/地區（手動模式下不自動斷線切換）',
+  'engine.noEndpoints': '請點擊上方「重新整理探測」取得目前網路可用節點或地區',
+  'engine.lockedToast': '已鎖定節點',
+  'engine.mihomoCfgLabel': 'Mihomo / Clash YAML 或訂閱設定',
+  'engine.awgCfgLabel': 'AmneziaWG (.conf) 設定',
+  'engine.ovpnCfgLabel': 'OpenVPN (.ovpn) 設定檔',
+
+  
 
   'picker.empty': '找不到應用程式', 'picker.added': '已新增執行檔', 'picker.selected': '項已選',
-  'toast.updated': 'Aethon 已是最新版本', 'toast.telegram': '無法開啟 Telegram，已在瀏覽器中開啟。',
+  'toast.updated': 'Aethon 已是最新版本',
   'toast.backupSaved': '組態已匯出', 'toast.backupLoaded': '組態已匯入', 'toast.backupInvalid': '備份檔案無效',
 };
 
@@ -700,10 +768,27 @@ const ru = {
   'about.application': 'Приложение: Aethon VPN',
   'about.applicationCredit': 'Приложение и интерфейс Android/Windows, разработанные для Aether.',
   'about.version': 'Версия', 'about.coreVersion': 'Ядро Aether',
-  'about.telegram': 'Сообщество в Telegram',
+  'about.coreEngine': 'Основное ядро',
+  'about.openSourceNote': 'Компоненты получены из крупнейшего в мире сообщества с открытым исходным кодом.',
+  'about.desc.aether': 'Aether Core обеспечивает многопротокольное обфусцированное туннелирование, включая Smart Connect, MASQUE, WireGuard, gool, MIM и цепочки Psiphon/Tor.',
+  'about.desc.mihomo': 'Mihomo Core обеспечивает маршрутизацию по правилам, автоопределение задержки и гибридные туннели AWG, WireGuard, MASQUE с Psiphon или oVPN/vpnGate.',
+  'about.desc.openvpn': 'oVPN Core предоставляет стандартный OpenVPN-туннель с быстрым доступом к публичным узлам vpnGate и профилям Proton.',
+  'engine.scanRefresh': 'Обновить узлы',
+  'engine.scanSummary': 'Доступно в сети: {nodes} узлов · {regions} регионов',
+  'engine.cascadeHint': 'Префикс автоматически выбирает узел с наименьшей задержкой; суффикс зависит от сканирования и выбора ниже',
+  'engine.manualSelect': 'Ручной выбор',
+  'engine.autoHint': 'Авто: выбор доступного узла с наименьшей задержкой и автопереключение при обрыве.',
+  'engine.dblClickHint': 'Дважды щёлкните узел/регион для фиксации (автопереключение отключено)',
+  'engine.noEndpoints': 'Нажмите «Обновить узлы» для поиска доступных серверов или регионов',
+  'engine.lockedToast': 'Узел зафиксирован',
+  'engine.mihomoCfgLabel': 'Конфигурация Mihomo / Clash YAML или подписка',
+  'engine.awgCfgLabel': 'Конфигурация AmneziaWG (.conf)',
+  'engine.ovpnCfgLabel': 'Профиль OpenVPN (.ovpn)',
+
+  
 
   'picker.empty': 'Приложения не найдены', 'picker.added': 'Исполняемый файл добавлен', 'picker.selected': 'выбрано',
-  'toast.updated': 'Установлена последняя версия Aethon', 'toast.telegram': 'Telegram недоступен; ссылка открыта в браузере.',
+  'toast.updated': 'Установлена последняя версия Aethon',
   'toast.backupSaved': 'Конфигурация экспортирована', 'toast.backupLoaded': 'Конфигурация импортирована', 'toast.backupInvalid': 'Недопустимый файл резервной копии',
 };
 
@@ -832,10 +917,28 @@ const es = {
   'about.application': 'Aplicación: Aethon VPN',
   'about.applicationCredit': 'Aplicación e interfaz Android/Windows desarrollada para Aether.',
   'about.version': 'Versión', 'about.coreVersion': 'Núcleo Aether',
-  'about.telegram': 'Comunidad de Telegram',
+  'about.coreEngine': 'Motor principal',
+  'about.openSourceNote': 'Obtenido de la comunidad de código abierto más grande del mundo.',
+  'about.desc.aether': 'Aether Core ofrece túneles ofuscados multiprotocolo con Smart Connect, MASQUE, WireGuard, gool, MIM y cadenas de privacidad Psiphon/Tor.',
+  'about.desc.mihomo': 'Mihomo Core ofrece enrutamiento por reglas, medición automática de latencia y túneles híbridos de AWG, WireGuard y MASQUE con Psiphon u oVPN/vpnGate.',
+  'about.desc.openvpn': 'oVPN Core ofrece redes privadas virtuales OpenVPN estándar con acceso rápido a nodos públicos vpnGate y perfiles Proton.',
+  'engine.scanRefresh': 'Escanear y actualizar',
+  'engine.scanSummary': '{nodes} nodos · {regions} regiones disponibles',
+  'engine.cascadeHint': 'El prefijo fija automáticamente el nodo de menor latencia; el sufijo sigue el escaneo y la selección inferior',
+  'engine.manualSelect': 'Selección manual',
+  'engine.autoHint': 'Automático: elige el nodo accesible con menor latencia y cambia automáticamente si se desconecta.',
+  'engine.dblClickHint': 'Doble clic para fijar nodo/región (sin cambio automático por caída)',
+  'engine.noEndpoints': 'Pulsa Escanear y actualizar para detectar nodos o regiones disponibles',
+  'engine.lockedToast': 'Punto final fijado',
+  'engine.mihomoCfgLabel': 'Configuración YAML o suscripción Mihomo / Clash',
+  'engine.awgCfgLabel': 'Configuración AmneziaWG (.conf)',
+  'engine.ovpnCfgLabel': 'Perfil OpenVPN (.ovpn)',
+
+
+
 
   'picker.empty': 'No se encontraron aplicaciones', 'picker.added': 'Ejecutable añadido', 'picker.selected': 'seleccionadas',
-  'toast.updated': 'Aethon está actualizado', 'toast.telegram': 'Telegram no está disponible; se abrió en el navegador.',
+  'toast.updated': 'Aethon está actualizado',
   'toast.backupSaved': 'Configuración exportada', 'toast.backupLoaded': 'Configuración importada', 'toast.backupInvalid': 'El archivo de copia de seguridad no es válido',
 };
 
@@ -857,6 +960,5 @@ export function setLanguage(next) {
 }
 export function applyTranslations() { setLanguage(language); }
 export function currentLanguage() { return language; }
-
 
 
