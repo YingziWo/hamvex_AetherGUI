@@ -160,7 +160,7 @@ function segmentValue(id){return document.querySelector(`#${id} .active`)?.datas
 function selectSegment(id,value){document.querySelectorAll(`#${id} button`).forEach(b=>b.classList.toggle('active',b.dataset.value===value))}
 function applyOrbStyle(){const style=settings.orbStyle||'living-mercury';if(style==='living-mercury'){if(mercuryOrb?.mount()){$('connectionOrb')?.classList.add('living-mercury');$('mercuryVisual')?.classList.add('active');mercuryOrb.setState(state);return}}mercuryOrb?.unmount();$('connectionOrb')?.classList.remove('living-mercury');$('mercuryVisual')?.classList.remove('active')}
 // ---------------------------------------------------------------- connection & telemetry
-let saveTimer;
+var saveTimer;
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>invoke('save_settings',{settings:readSettings()}).catch(()=>{}),250)}
 function toast(message){const el=$('toast');if(!el)return;el.textContent=message;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2600)}
 function showError(error){const msg=typeof error==='string'?error:error?.message||String(error);$('statusMessage')?.replaceChildren(document.createTextNode(msg));toast(msg)}
@@ -190,9 +190,9 @@ async function importBackup(){try{const picked=await tauri.dialog.open({multiple
 async function verifyProtocolCatalog(){try{const catalog=await invoke('protocol_catalog');if(!catalog)return;catalogChecked=true;const backendOrder=catalog.displayOrder||[];if(backendOrder.length&&JSON.stringify(backendOrder)!==JSON.stringify(ENGINE_PROTOCOLS.aether)){console.warn('[protocol-catalog] frontend/backend display order drift detected',backendOrder)}if(catalog.default&&catalog.default!==DEFAULT_PROTOCOL){console.warn('[protocol-catalog] default protocol drift detected',catalog.default)}}catch{}}
 
 // ---------------------------------------------------------------- boot
-mercuryOrb=createMercuryOrb($('mercuryCanvas'),{onFallback:reason=>{settings.orbStyle='classic';if($('orbStyle'))$('orbStyle').value='classic';$('connectionOrb')?.classList.remove('living-mercury');$('mercuryVisual')?.classList.remove('active');console.info('[mercury-orb] classic fallback',reason)}});
-renderSettings(defaults);
 $('menuButton').onclick=openDrawer;$('drawerScrim').onclick=closeDrawer;document.querySelectorAll('.nav-item').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+try{mercuryOrb=createMercuryOrb($('mercuryCanvas'),{onFallback:reason=>{settings.orbStyle='classic';if($('orbStyle'))$('orbStyle').value='classic';$('connectionOrb')?.classList.remove('living-mercury');$('mercuryVisual')?.classList.remove('active');console.info('[mercury-orb] classic fallback',reason)}});}catch(e){console.error(e);}
+try{renderSettings(defaults);}catch(e){console.error(e);}
 $('coreEngine').onchange=()=>{settings.coreEngine=$('coreEngine').value;settings.lockedEndpoint='';scannedEndpoints=[];renderProtocolOptions();syncProtocol();if(settings.coreEngine!=='aether')runEngineScan();queueSave();};
 $('refreshEngineScan').onclick=runEngineScan;
 $('endpointMode').onclick=e=>{if(e.target.dataset.value){selectSegment('endpointMode',e.target.dataset.value);syncEndpointUI();if(e.target.dataset.value==='manual'&&!scannedEndpoints.length)runEngineScan();queueSave();}};
