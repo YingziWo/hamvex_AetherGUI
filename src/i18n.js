@@ -47,6 +47,7 @@ const en = {
   'config.kill': 'Fail Closed', 'config.killHelp': 'Block traffic while recovering',
   'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Packet size carried by the Aethon adapter (capped automatically per protocol)',
   'config.lanDisabled': 'LAN sharing disabled', 'config.lanUnavailable': 'LAN status unavailable',
+  'config.coreEngineSelect': 'Core Engine Select',
 
   // Configurations — scan mode options
   'scan.turbo': 'Turbo', 'scan.balanced': 'Balanced', 'scan.thorough': 'Thorough',
@@ -217,7 +218,8 @@ const fa = {
   'config.kill': 'مسدودسازی هنگام خطا', 'config.killHelp': 'مسدود کردن ترافیک هنگام بازیابی',
   'config.mtu': 'MTU شبکه', 'config.mtuHelp': 'اندازه بسته‌های آداپتور Aethon (به‌طور خودکار مطابق پروتکل محدود می‌شود)',
   'config.lanDisabled': 'اشتراک‌گذاری LAN غیرفعال است', 'config.lanUnavailable': 'وضعیت LAN در دسترس نیست',
-
+  'config.coreEngineSelect': 'انتخاب موتور هسته',
+  
   // گزینه‌های حالت اسکن
   'scan.turbo': 'توربو', 'scan.balanced': 'متعادل', 'scan.thorough': 'کامل',
   'scan.stealth': 'تأییدشده', 'scan.ironclad': 'آهنین',
@@ -381,6 +383,7 @@ const zhCN = {
   'config.kill': '故障阻断 (Kill Switch)', 'config.killHelp': '连接恢复期间阻断网络流量',
   'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Aethon 虚拟网卡传输的数据包大小（根据所选协议自动限制上限）',
   'config.lanDisabled': '局域网共享已禁用', 'config.lanUnavailable': '局域网状态不可用',
+  'config.coreEngineSelect': '核心引擎选择',
 
   'scan.turbo': '极速', 'scan.balanced': '均衡', 'scan.thorough': '深度',
   'scan.stealth': '已验证', 'scan.ironclad': '强力穿透',
@@ -531,6 +534,7 @@ const zhTW = {
   'config.kill': '故障阻斷 (Kill Switch)', 'config.killHelp': '恢復連線期間阻斷網路流量',
   'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Aethon 虛擬網路卡傳輸的封包大小（依所選協定自動限制上限）',
   'config.lanDisabled': '區域網路共用已停用', 'config.lanUnavailable': '區域網路狀態無法使用',
+  'config.coreEngineSelect': '核心引擎選擇',
 
   'scan.turbo': '極速', 'scan.balanced': '平衡', 'scan.thorough': '完整',
   'scan.stealth': '已驗證', 'scan.ironclad': '強力穿透',
@@ -681,6 +685,7 @@ const ru = {
   'config.kill': 'Блокировка при сбое', 'config.killHelp': 'Блокировать трафик во время восстановления',
   'config.mtu': 'VPN MTU', 'config.mtuHelp': 'Размер пакета адаптера Aethon (автоматически ограничивается по протоколу)',
   'config.lanDisabled': 'Общий доступ по LAN отключён', 'config.lanUnavailable': 'Статус LAN недоступен',
+  'config.coreEngineSelect': 'Выбор ядра',
 
   'scan.turbo': 'Турбо', 'scan.balanced': 'Сбалансированный', 'scan.thorough': 'Тщательный',
   'scan.stealth': 'Проверенный', 'scan.ironclad': 'Бронебойный',
@@ -830,6 +835,7 @@ const es = {
   'config.kill': 'Bloqueo ante fallos', 'config.killHelp': 'Bloquear el tráfico durante la recuperación',
   'config.mtu': 'MTU de VPN', 'config.mtuHelp': 'Tamaño de paquete del adaptador Aethon (limitado automáticamente según el protocolo)',
   'config.lanDisabled': 'Uso compartido en LAN desactivado', 'config.lanUnavailable': 'Estado de LAN no disponible',
+  'config.coreEngineSelect': 'Selección de motor',
 
   'scan.turbo': 'Turbo', 'scan.balanced': 'Equilibrado', 'scan.thorough': 'Exhaustivo',
   'scan.stealth': 'Verificado', 'scan.ironclad': 'Blindado',
