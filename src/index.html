@@ -97,16 +97,15 @@
       <!-- CONFIGURATIONS (primary, common settings; dev.031: also hosts the former
            More Settings advanced accordion — one page, every setting preserved) -->
       <section id="view-configurations" class="view scroll-view">
-      <div class="config-title-bar">
-          <h1 data-i18n="nav.configurations">Configurations</h1>
-          <div class="engine-select-wrap">
-            <select id="coreEngine" class="engine-select" aria-label="Core Engine">
-              <option value="aether">Aether Core</option>
-              <option value="mihomo">Mihomo Core</option>
-              <option value="openvpn">oVPN Core</option>
-            </select>
-          </div>
-        </div>
+        <h1 data-i18n="nav.configurations">Configurations</h1>
+        <section class="section-block engine-select-block">
+          <label for="coreEngine" data-i18n="config.coreEngineSelect">Core Engine Select</label>
+          <select id="coreEngine" class="engine-select" aria-label="Core Engine Select">
+            <option value="aether">Aether Core</option>
+            <option value="mihomo">Mihomo Core</option>
+            <option value="openvpn">oVPN Core</option>
+          </select>
+        </section>
 
         <section class="section-block">
           <label data-i18n="config.mode">Connection Mode</label>
