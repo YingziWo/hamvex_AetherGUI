@@ -161,7 +161,7 @@ function closeAllSections(){document.querySelectorAll('.accordion-section').forE
 function toggleSection(name){const section=document.querySelector(`.accordion-section[data-section="${name}"]`);if(!section)return;const wasOpen=section.classList.contains('open');closeAllSections();if(!wasOpen)section.classList.add('open')}
 function segmentValue(id){return document.querySelector(`#${id} .active`)?.dataset.value}
 function selectSegment(id,value){document.querySelectorAll(`#${id} button`).forEach(b=>b.classList.toggle('active',b.dataset.value===value))}
-function applyOrbStyle(){const style=settings.orbStyle||'living-mercury';if(style==='living-mercury'){if(mercuryOrb?.mount()){$('connectionOrb')?.classList.add('living-mercury');$('mercuryVisual')?.classList.add('active');mercuryOrb.setState(state);return}}mercuryOrb?.unmount();$('connectionOrb')?.classList.remove('living-mercury');$('mercuryVisual')?.classList.remove('active')}
+function applyOrbStyle(){const style=settings.orbStyle||'living-mercury';mercuryOrb?.setTheme(settings.appearance||'system');mercuryOrb?.setStyle(style);const active=mercuryOrb?.style==='living-mercury';$('connectionOrb')?.classList.toggle('living-mercury',active);$('mercuryVisual')?.classList.toggle('active',active);mercuryOrb?.setState(state)}
 // ---------------------------------------------------------------- connection & telemetry
 var saveTimer;
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>invoke('save_settings',{settings:readSettings()}).catch(()=>{}),250)}
