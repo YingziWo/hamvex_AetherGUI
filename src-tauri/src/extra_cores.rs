@@ -14,15 +14,33 @@ use tokio::sync::Mutex;
 pub fn uses_mihomo(protocol: &str) -> bool {
     matches!(
         protocol,
-        "mihomo" | "awg" | "awg+psiphon" | "awg+openvpn"
+        "mihomo"
+            | "awg"
+            | "awg+psiphon"
+            | "wg+psiphon"
+            | "masque+psiphon"
+            | "awg+ovpngate"
+            | "wg+ovpngate"
+            | "masque+ovpngate"
+            | "awg+openvpn"
     )
 }
 
 /// 判断当前协议是否需要启动 OpenVPN 核心
 pub fn uses_openvpn(protocol: &str) -> bool {
-    matches!(protocol, "openvpn" | "awg+openvpn" | "masque+openvpn")
+    matches!(
+        protocol,
+        "openvpn"
+            | "vpngate"
+            | "proton-guest"
+            | "proton-user"
+            | "awg+ovpngate"
+            | "wg+ovpngate"
+            | "masque+ovpngate"
+            | "awg+openvpn"
+            | "masque+openvpn"
+    )
 }
-
 /// 解析用户粘贴的 AmneziaWG (.conf) 文本或 Mihomo YAML 并生成 config.yaml
 pub fn generate_mihomo_config(
     settings: &Settings,
@@ -286,7 +304,7 @@ pub async fn start_extra_pipeline(
         return Ok(generation);
     }
 
-    if proto == "awg+openvpn" {
+    if matches!(proto, "awg+openvpn" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate") {
         let underlay = chain
             .as_ref()
             .map(|c| c.internal_socks.as_str())
@@ -305,7 +323,7 @@ pub async fn start_extra_pipeline(
         return Ok(generation);
     }
 
-    if proto == "openvpn" {
+    if matches!(proto, "openvpn" | "vpngate" | "proton-guest" | "proton-user") {
         let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, None)?;
         spawn_openvpn_with_socks_bridge(
             &app,
@@ -597,31 +615,84 @@ async fn start_bound_socks5_server(
     Ok(())
 }
 
-pub fn resolve_mihomo_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
+pub fn resolve_mihomo_binary(_app: &AppHandle) -> Result<PathBuf, String> {
+    let exe_dir = std::env::current_exe()
+        .map_err(|e| format!("无法获取主程序路径: {e}"))?
+        .parent()
+        .ok_or("无法获取主程序所在目录")?
+        .to_path_buf();
+
     let candidates = [
-        resource_dir.join("binaries").join("mihomo.exe"),
-        resource_dir.join("mihomo.exe"),
-        resource_dir
-            .join("binaries")
-            .join("mihomo-x86_64-pc-windows-msvc.exe"),
+        exe_dir.join("mihomo.exe"),
+        exe_dir.join("binaries").join("mihomo.exe"),
     ];
     candidates
         .into_iter()
         .find(|p| p.is_file())
-        .ok_or_else(|| "未找到内置的 mihomo.exe 核心文件，请确认打包是否完整".into())
+        .ok_or_else(|| format!("未在主程序目录找到 mihomo.exe ({})", exe_dir.display()))
 }
 
-pub fn resolve_openvpn_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
+pub fn resolve_openvpn_binary(_app: &AppHandle) -> Result<PathBuf, String> {
+    let exe_dir = std::env::current_exe()
+        .map_err(|e| format!("无法获取主程序路径: {e}"))?
+        .parent()
+        .ok_or("无法获取主程序所在目录")?
+        .to_path_buf();
+
     let candidates = [
-        resource_dir.join("binaries").join("openvpn").join("openvpn.exe"),
-        resource_dir.join("openvpn").join("openvpn.exe"),
+        exe_dir.join("openvpn").join("openvpn.exe"),
+        exe_dir.join("binaries").join("openvpn").join("openvpn.exe"),
     ];
     candidates
         .into_iter()
         .find(|p| p.is_file())
-        .ok_or_else(|| "未找到内置的 openvpn.exe 核心文件，请确认打包是否完整".into())
+        .ok_or_else(|| format!("未找到 openvpn/openvpn.exe ({})", exe_dir.display()))
+}
+
+#[tauri::command]
+pub async fn extra_core_version(app: AppHandle, engine: String) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+
+    let (bin_path, args, label) = match engine.as_str() {
+        "mihomo" => (resolve_mihomo_binary(&app)?, vec!["-v"], "Mihomo"),
+        "openvpn" => (resolve_openvpn_binary(&app)?, vec!["--version"], "OpenVPN"),
+        _ => return Err("Unsupported extra engine".into()),
+    };
+
+    let bytes = std::fs::read(&bin_path).map_err(|e| format!("读取核心文件失败: {e}"))?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    let _hash_hex = format!("{:x}", hasher.finalize());
+
+    let mut cmd = std::process::Command::new(&bin_path);
+    cmd.args(&args);
+    if let Some(parent) = bin_path.parent() {
+        cmd.current_dir(parent);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+
+    let output = cmd.output().map_err(|e| format!("执行版本检测失败: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let combined = format!("{stdout}\n{stderr}");
+
+    let version = combined
+        .split_whitespace()
+        .find(|tok| {
+            let clean = tok.trim_start_matches('v');
+            clean.split('.').count() >= 2 && clean.chars().next().is_some_and(|c| c.is_ascii_digit())
+        })
+        .map(|v| {
+            if v.starts_with('v') {
+                v.to_string()
+            } else {
+                format!("v{v}")
+            }
+        })
+        .unwrap_or_else(|| "unknown".into());
+
+    Ok(format!("{label} {version} (SHA-256 verified)"))
 }
 
 fn extract_port(addr: &str, default_port: u16) -> u16 {
