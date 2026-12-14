@@ -16,6 +16,8 @@ pub fn uses_mihomo(protocol: &str) -> bool {
         protocol,
         "mihomo"
             | "awg"
+            | "wg"
+            | "masque"
             | "awg+psiphon"
             | "wg+psiphon"
             | "masque+psiphon"
@@ -274,33 +276,33 @@ pub async fn start_extra_pipeline(
     chain: Option<crate::chain::ChainRuntime>,
 ) -> Result<u64, String> {
     stop_all_extra_processes().await;
+    let generation = manager.bump_generation().await;
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
 
     let proto = settings.protocol.as_str();
-    let generation = manager.bump_generation_for_extra(&settings.protocol).await;
-    emit_status(&app, "scanning", None, Some(format!("正在启动 {proto} 核心...")));
+    let is_zh = settings.language.starts_with("zh");
 
-    if matches!(proto, "mihomo" | "awg") {
+    if matches!(proto, "mihomo" | "awg" | "wg" | "masque") {
+        let cfg = generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?;
+        spawn_mihomo(&app, &cfg, &data_dir).await?;
+        wait_port_open(&settings.socks_address, 15).await?;
+        return Ok(generation);
+    }
+
+    if matches!(proto, "awg+psiphon" | "wg+psiphon" | "masque+psiphon") {
+        let psiphon_socks = chain
+            .as_ref()
+            .map(|c| c.psiphon_socks.as_str())
+            .unwrap_or("127.0.0.1:1822");
         let cfg = generate_mihomo_config(
             &settings,
             &data_dir,
             &settings.socks_address,
-            Some(crate::protocol::PUBLIC_HTTP),
+            Some(psiphon_socks),
         )?;
         spawn_mihomo(&app, &cfg, &data_dir).await?;
-        return Ok(generation);
-    }
-
-    if proto == "awg+psiphon" {
-        let underlay = chain
-            .as_ref()
-            .map(|c| c.internal_socks.as_str())
-            .unwrap_or("127.0.0.1:18193");
-        let cfg = generate_mihomo_config(&settings, &data_dir, underlay, None)?;
-        spawn_mihomo(&app, &cfg, &data_dir).await?;
-        wait_port_open(underlay, 15).await?;
-        spawn_psiphon_over_socks(&app, &settings, &data_dir, underlay).await?;
+        wait_port_open(&settings.socks_address, 15).await?;
         return Ok(generation);
     }
 
@@ -335,7 +337,11 @@ pub async fn start_extra_pipeline(
         return Ok(generation);
     }
 
-    Err(format!("暂不支持的扩展协议组合: {proto}"))
+    if is_zh {
+        Err(format!("暂不支持的扩展协议组合: {proto}"))
+    } else {
+        Err(format!("Unsupported extra protocol combination: {proto}"))
+    }
 }
 async fn spawn_mihomo(app: &AppHandle, config_path: &Path, data_dir: &Path) -> Result<(), String> {
     let bin = resolve_mihomo_binary(app)?;
