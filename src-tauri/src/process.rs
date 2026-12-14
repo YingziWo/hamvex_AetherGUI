@@ -239,15 +239,18 @@ impl ProcessManager {
         emit_process_stage(&app, &settings, "aether_configuration_validation_started");
         settings.validate()?;
         emit_process_stage(&app, &settings, "aether_configuration_validation_finished");
-if crate::extra_cores::uses_mihomo(&settings.protocol) || settings.protocol == "openvpn" {
-    return crate::extra_cores::start_extra_pipeline(
-        app,
-        self.clone(),
-        settings,
-        chain.cloned(),
-    )
-    .await;
-}
+        if settings.core_engine != "aether"
+            && (crate::extra_cores::uses_mihomo(&settings.protocol)
+                || crate::extra_cores::uses_openvpn(&settings.protocol))
+        {
+            return crate::extra_cores::start_extra_pipeline(
+                app,
+                self.clone(),
+                settings,
+                chain.cloned(),
+            )
+            .await;
+        }
         let runtime_protocol = settings.protocol.clone();
         let mut child_guard = self.child.lock().await;
         if let Some(child) = child_guard.as_mut() {
