@@ -97,13 +97,26 @@ pub struct Settings {
     pub wg_no_profile_retry: bool,
     pub route_sniff: bool,
     pub route_sniff_ms: u64,
+    #[serde(default = "default_core_engine")]
+    pub core_engine: String,
+    #[serde(default = "default_endpoint_mode")]
+    pub endpoint_mode: String,
+    #[serde(default)]
+    pub locked_endpoint: String,
     #[serde(default)]
     pub mihomo_config: String,
     #[serde(default)]
     pub awg_config: String,
     #[serde(default)]
     pub ovpn_config: String,
+}
 
+fn default_core_engine() -> String {
+    "aether".into()
+}
+
+fn default_endpoint_mode() -> String {
+    "auto".into()
 }
 
 fn default_automatic_updates() -> bool {
@@ -183,10 +196,12 @@ impl Default for Settings {
             wg_no_profile_retry: false,
             route_sniff: true,
             route_sniff_ms: 400,
+            core_engine: "aether".into(),
+            endpoint_mode: "auto".into(),
+            locked_endpoint: String::new(),
             mihomo_config: String::new(),
             awg_config: String::new(),
             ovpn_config: String::new(),
-
         }
     }
 }
