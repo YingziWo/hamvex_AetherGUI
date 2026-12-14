@@ -59,10 +59,10 @@ assert.match(app, /aether:\s*\['smart','masque','wg','gool','mim','masque\+psiph
   const storage = protocol.match(/pub const PROTOCOLS: \[&str; 23\] = \[([\s\S]*?)\];/)[1];
   assert.equal((storage.match(/"[a-z]+\+(?:psiphon|tor|openvpn|ovpngate)"/g) || []).length, 12);
 
-  // Default: WireGuard + Psiphon (Android dev.020 CHANGE 1).
-  assert.match(protocol, /pub const DEFAULT_PROTOCOL: &str = "wg\+psiphon"/);
+  // Default: Smart Connect when Aether Core is active.
+  assert.match(protocol, /pub const DEFAULT_PROTOCOL: &str = "smart"/);
   assert.match(settings, /protocol: protocol::DEFAULT_PROTOCOL\.into\(\)/);
-  assert.match(app, /const DEFAULT_PROTOCOL ?= ?'wg\+psiphon'/);
+  assert.match(app, /const DEFAULT_PROTOCOL ?= ?'smart'/);
   // Protocol is a dropdown now (one canonical source; no scattered 5-button segmented control).
   assert.match(app, /renderProtocolOptions/);
   assert.doesNotMatch(app, /segmented five/);
