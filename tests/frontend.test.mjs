@@ -53,11 +53,11 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
 assert.match(app, /aether:\s*\['smart','masque','wg','gool','mim','masque\+psiphon','wg\+psiphon','gool\+psiphon','masque\+tor','wg\+tor','gool\+tor'\]/);
   assert.match(app, /mihomo:\s*\['awg','wg','masque','awg\+psiphon','wg\+psiphon','masque\+psiphon','awg\+ovpngate','wg\+ovpngate','masque\+ovpngate'\]/);
   assert.match(app, /openvpn:\s*\['vpngate','proton-guest','proton-user'\]/);
-  assert.match(protocolRs, /pub const DISPLAY_ORDER: \[&str; 23\]/);
-  assert.match(protocol, /pub const PROTOCOLS: \[&str; 17\]/);
-  // Exactly nine combined entries in the storage contract (4 psiphon + 3 tor + 2 openvpn).
-  const storage = protocol.match(/pub const PROTOCOLS: \[&str; 17\] = \[([\s\S]*?)\];/)[1];
-  assert.equal((storage.match(/"[a-z]+\+(?:psiphon|tor|openvpn)"/g) || []).length, 9);
+  assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 23\]/);
+  assert.match(protocol, /pub const PROTOCOLS: \[&str; 23\]/);
+  // Exactly 12 combined entries in the storage contract (4 psiphon + 3 tor + 2 openvpn + 3 ovpngate).
+  const storage = protocol.match(/pub const PROTOCOLS: \[&str; 23\] = \[([\s\S]*?)\];/)[1];
+  assert.equal((storage.match(/"[a-z]+\+(?:psiphon|tor|openvpn|ovpngate)"/g) || []).length, 12);
 
   // Default: WireGuard + Psiphon (Android dev.020 CHANGE 1).
   assert.match(protocol, /pub const DEFAULT_PROTOCOL: &str = "wg\+psiphon"/);
