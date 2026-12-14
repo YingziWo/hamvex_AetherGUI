@@ -347,7 +347,10 @@ async fn spawn_mihomo(app: &AppHandle, config_path: &Path, data_dir: &Path) -> R
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     #[cfg(windows)]
-    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
 
     let mut child = cmd
         .spawn()
