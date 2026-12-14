@@ -66,10 +66,26 @@ async fn connect(
     let session_token = state.session_epoch.fetch_add(1, Ordering::SeqCst) + 1;
     let mut settings = settings;
     settings.normalize_protocol_options();
-    // The user's STORED gool topology, captured before any topology memory or fallback
-    // mutates the in-flight copy — the connected message compares the running topology
-    // against THIS, so "the fallback selected X" is only ever said when the running
-    // topology really differs from what the user stored (dev.033 Phase 2.2).
+
+    // 非侵入式引擎分流：选中 Mihomo 或 OpenVPN 独立核心时，走独立生命周期，原作代码一字不动
+    if settings.core_engine == "mihomo" || settings.core_engine == "openvpn" {
+        let _generation = extra_cores::start_extra_pipeline(
+            app.clone(),
+            state.process.clone(),
+            settings.clone(),
+            None,
+        )
+        .await?;
+        state.process.mark_connected().await;
+        emit_status(
+            &app,
+            "connected",
+            None,
+            Some(format!("{} ({}) is ready", settings.core_engine, settings.protocol).into()),
+        );
+        return Ok(());
+    }
+
     let stored_gool_mode = protocol::GoolMode::parse(&settings.gool_mode);
     // Topology memory for gool (dev.032): when a previous connect on this machine learned
     // that the network blocks MASQUE-gateway scans and fell back to the classic gool, the
@@ -2000,6 +2016,7 @@ async fn disconnect(app: AppHandle, state: tauri::State<'_, AppState>) -> Result
     let routing_result = state.routing.stop(&app).await;
     // Release system-wide routes and DNS before terminating the SOCKS provider. This ordering
     // keeps cleanup reachable even if the core is already unhealthy.
+    extra_cores::stop_all_extra_processes().await;
     let process_result = state.process.stop().await;
     if !context.attempt_id.is_empty() {
         emit_timeline(
@@ -3788,6 +3805,7 @@ async fn teardown_connection(
     relays: Arc<chain::PublicPortRelays>,
 ) -> Result<(), String> {
     relays.stop().await;
+    extra_cores::stop_all_extra_processes().await;
     let routing_result = routing.stop(app).await;
     let process_result = process.stop().await;
     emit_status(app, "disconnected", None, None);
@@ -3897,6 +3915,7 @@ pub fn run() {
             daily_time,
             protocol_catalog,
             verified_core_version,
+            extra_cores::extra_core_version,
             write_backup_file,
             read_backup_file,
             installed_applications,
