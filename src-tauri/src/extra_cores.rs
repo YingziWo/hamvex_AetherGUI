@@ -347,10 +347,7 @@ async fn spawn_mihomo(app: &AppHandle, config_path: &Path, data_dir: &Path) -> R
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-    }
+    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
 
     let mut child = cmd
         .spawn()
@@ -673,7 +670,10 @@ pub async fn extra_core_version(app: AppHandle, engine: String) -> Result<String
         cmd.current_dir(parent);
     }
     #[cfg(windows)]
-    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
 
     let output = cmd.output().map_err(|e| format!("执行版本检测失败: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
