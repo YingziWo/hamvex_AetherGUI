@@ -122,7 +122,7 @@ pub const DISPLAY_ORDER: [&str; 23] = [
     "masque+ovpngate",
 ];
 
-pub const DEFAULT_PROTOCOL: &str = "wg+psiphon";
+pub const DEFAULT_PROTOCOL: &str = "smart";
 
 pub const PUBLIC_HTTP: &str = "127.0.0.1:1818";
 pub const PUBLIC_SOCKS: &str = "127.0.0.1:1819";
