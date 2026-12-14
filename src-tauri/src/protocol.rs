@@ -68,8 +68,8 @@ pub enum PrivacyChain {
     OpenVpn,
 }
 
-/// The 17-entry product protocol set (11 native + 6 Mihomo/AWG/OpenVPN).
-pub const PROTOCOLS: [&str; 17] = [
+/// The 23-entry product protocol set (11 native + 12 Mihomo/AWG/OpenVPN/vpnGate/Proton).
+pub const PROTOCOLS: [&str; 23] = [
     "masque",
     "wg",
     "gool",
@@ -78,6 +78,9 @@ pub const PROTOCOLS: [&str; 17] = [
     "mihomo",
     "awg",
     "openvpn",
+    "vpngate",
+    "proton-guest",
+    "proton-user",
     "wg+psiphon",
     "gool+psiphon",
     "masque+psiphon",
@@ -87,10 +90,13 @@ pub const PROTOCOLS: [&str; 17] = [
     "masque+tor",
     "awg+openvpn",
     "masque+openvpn",
+    "awg+ovpngate",
+    "wg+ovpngate",
+    "masque+ovpngate",
 ];
 
 /// Display order in the UI dropdown.
-pub const DISPLAY_ORDER: [&str; 17] = [
+pub const DISPLAY_ORDER: [&str; 23] = [
     "smart",
     "masque",
     "wg",
@@ -99,6 +105,9 @@ pub const DISPLAY_ORDER: [&str; 17] = [
     "mihomo",
     "awg",
     "openvpn",
+    "vpngate",
+    "proton-guest",
+    "proton-user",
     "masque+psiphon",
     "wg+psiphon",
     "gool+psiphon",
@@ -108,6 +117,9 @@ pub const DISPLAY_ORDER: [&str; 17] = [
     "gool+tor",
     "awg+openvpn",
     "masque+openvpn",
+    "awg+ovpngate",
+    "wg+ovpngate",
+    "masque+ovpngate",
 ];
 
 pub const DEFAULT_PROTOCOL: &str = "wg+psiphon";
@@ -128,10 +140,10 @@ pub fn is_known(protocol: &str) -> bool {
 
 pub fn base_protocol(protocol: &str) -> &str {
     match protocol {
-        "wg+psiphon" | "wg+tor" => "wg",
+        "wg+psiphon" | "wg+tor" | "wg+ovpngate" => "wg",
         "gool+psiphon" | "gool+tor" => "gool",
-        "masque+psiphon" | "masque+tor" | "masque+openvpn" => "masque",
-        "awg+psiphon" | "awg+openvpn" => "awg",
+        "masque+psiphon" | "masque+tor" | "masque+openvpn" | "masque+ovpngate" => "masque",
+        "awg+psiphon" | "awg+openvpn" | "awg+ovpngate" => "awg",
         other => other,
     }
 }
@@ -140,7 +152,9 @@ pub fn privacy_chain(protocol: &str) -> PrivacyChain {
     match protocol {
         "wg+psiphon" | "gool+psiphon" | "masque+psiphon" | "awg+psiphon" => PrivacyChain::Psiphon,
         "wg+tor" | "gool+tor" | "masque+tor" => PrivacyChain::Tor,
-        "awg+openvpn" | "masque+openvpn" => PrivacyChain::OpenVpn,
+        "awg+openvpn" | "masque+openvpn" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate" => {
+            PrivacyChain::OpenVpn
+        }
         _ => PrivacyChain::None,
     }
 }
@@ -206,4 +220,3 @@ mod tests {
         assert_eq!(privacy_chain("awg+psiphon"), PrivacyChain::Psiphon);
     }
 }
-
