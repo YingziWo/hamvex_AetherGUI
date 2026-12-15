@@ -8,24 +8,24 @@ import {createMercuryOrb} from './mercury-orb.js';
 // const PROTOCOL_DISPLAY_ORDER = ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'];
 const ENGINE_PROTOCOLS = {
   aether: ['smart','masque','wg','gool','mim','masque+psiphon','wg+psiphon','gool+psiphon','masque+tor','wg+tor','gool+tor'],
-  mihomo: ['awg','wg','masque','awg+psiphon','wg+psiphon','masque+psiphon','awg+ovpngate','wg+ovpngate','masque+ovpngate'],
-  openvpn: ['vpngate','proton-guest','proton-user']
+  mihomo: ['smart','mihomo','awg','wg','masque','awg+psiphon','wg+psiphon','masque+psiphon','awg+ovpngate','wg+ovpngate','masque+ovpngate'],
+  openvpn: ['smart','openvpn','vpngate','proton-guest','proton-user']
 };
-const ENGINE_DEFAULTS = { aether: 'smart', mihomo: 'awg', openvpn: 'vpngate' };
+const ENGINE_DEFAULTS = { aether: 'smart', mihomo: 'smart', openvpn: 'smart' };
 const PROTOCOL_LABELS = {
   en: {
-    smart:'Smart Connect', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
+    smart:'Smart Connect', mihomo:'Mihomo', openvpn:'oVPN', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
     'masque+psiphon':'MASQUE+Psiphon', 'wg+psiphon':'WireGuard+Psiphon', 'gool+psiphon':'gool+Psiphon', 'awg+psiphon':'AWG+Psiphon',
     'masque+tor':'MASQUE+Tor', 'wg+tor':'WireGuard+Tor', 'gool+tor':'gool+Tor',
-    'awg+ovpngate':'AWG+oVPN/vpnGate', 'wg+ovpngate':'WireGuard+oVPN/vpnGate', 'masque+ovpngate':'MASQUE+oVPN/vpnGate',
-    vpngate:'vpnGate', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
+    'awg+ovpngate':'AWG+oVPN/vpnGATE', 'wg+ovpngate':'WireGuard+oVPN/vpnGATE', 'masque+ovpngate':'MASQUE+oVPN/vpnGATE',
+    vpngate:'vpnGATE', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
   },
   'zh-CN': {
-    smart:'Smart Connect', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
+    smart:'Smart Connect', mihomo:'Mihomo', openvpn:'oVPN', masque:'MASQUE', wg:'WireGuard', gool:'gool', mim:'MIM', awg:'AWG',
     'masque+psiphon':'MASQUE+Psiphon', 'wg+psiphon':'WireGuard+Psiphon', 'gool+psiphon':'gool+Psiphon', 'awg+psiphon':'AWG+Psiphon',
     'masque+tor':'MASQUE+Tor', 'wg+tor':'WireGuard+Tor', 'gool+tor':'gool+Tor',
-    'awg+ovpngate':'AWG+oVPN/vpnGate', 'wg+ovpngate':'WireGuard+oVPN/vpnGate', 'masque+ovpngate':'MASQUE+oVPN/vpnGate',
-    vpngate:'vpnGate', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
+    'awg+ovpngate':'AWG+oVPN/vpnGATE', 'wg+ovpngate':'WireGuard+oVPN/vpnGATE', 'masque+ovpngate':'MASQUE+oVPN/vpnGATE',
+    vpngate:'vpnGATE', 'proton-guest':'Proton Guest', 'proton-user':'Proton User'
   }
 };
 const PSIPHON_COUNTRIES = ['AT','BE','CH','CZ','DE','DK','ES','FR','GB','IE','IN','IT','JP','MD','NL','NO','PL','RO','RS','SE','SG','UA','US'];
