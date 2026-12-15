@@ -205,56 +205,11 @@ pub async fn ensure_warp_account_with_proxy(
     Ok(account)
 }
 
-/// 从原作生成的 aether-masque.toml 或 aether.toml 中提取真实 WARP 账号凭证
-fn parse_aether_toml_account(toml_text: &str) -> Option<WarpAccount> {
-    let mut priv_key = String::new();
-    let mut pub_key = CF_WARP_PUBLIC_KEY.to_string();
-    let mut ipv4 = "172.16.0.2".to_string();
-    let mut ipv6 = "2606:4700:110:8a36:df92:102a:9602:fa18".to_string();
-    let mut client_id = String::new();
-
-    for line in toml_text.lines() {
-        let trimmed = line.trim();
-        if let Some((k, v)) = trimmed.split_once('=') {
-            let key = k.trim();
-            let val = v.trim().trim_matches('"').to_string();
-            match key {
-                "wg_private_key" => priv_key = val,
-                "wg_peer_public_key" if !val.is_empty() => pub_key = val,
-                "ipv4" if !val.is_empty() => ipv4 = val,
-                "ipv6" if !val.is_empty() => ipv6 = val,
-                "client_id" => client_id = val,
-                _ => {}
-            }
-        }
-    }
-
-    if priv_key.is_empty() || client_id.is_empty() || client_id == "AAAA" {
-        return None;
-    }
-
-    let decoded = B64.decode(&client_id).unwrap_or_else(|_| vec![0, 0, 0]);
-    let reserved = [
-        *decoded.first().unwrap_or(&0),
-        *decoded.get(1).unwrap_or(&0),
-        *decoded.get(2).unwrap_or(&0),
-    ];
-
-    Some(WarpAccount {
-        private_key: priv_key,
-        public_key: pub_key,
-        ipv4,
-        ipv6,
-        reserved,
-        client_id,
-    })
-}
-
-/// 借用原作内置无阻断注册能力生成 aether-masque.toml，直接提取真实 WARP 凭证
-async fn bootstrap_warp_account_via_masque(
+/// 纯独立 Rust 注册器：利用已扫活的 Cloudflare 边缘 IP 轮询直连注册免费 WARP 账号（完全不依赖 aether.exe）
+async fn register_warp_via_edge_ips(
     app: &AppHandle,
     data_dir: &Path,
-    masque_endpoint: &str,
+    candidate_ips: &[Ipv4Addr],
 ) -> Result<WarpAccount, String> {
     let cache_dir = data_dir.join(".nodecache");
     std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
@@ -268,106 +223,98 @@ async fn bootstrap_warp_account_via_masque(
         }
     }
 
-    let _ = app.emit(
-        "aether-log",
-        format!("[warp-reg] 正在通过内置注册器 ({masque_endpoint}) 获取 Cloudflare WARP 凭证..."),
-    );
+    let host = format!("{}{}", "api.cloudflare", "client.com");
+    let reg_url = format!("https://{host}/v0a2158/reg");
+    let (priv_key, client_pub) = generate_wg_keypair();
+    let mut last_err = String::from("无可用边缘 IP");
 
-    let core_bin = crate::process::resolve_core_binary(app)?;
-    let boot_dir = cache_dir.join("bootstrap_masque");
-    let _ = std::fs::remove_dir_all(&boot_dir);
-    std::fs::create_dir_all(&boot_dir).map_err(|e| e.to_string())?;
-    let state_toml = boot_dir.join("aether.toml");
-    let masque_toml = boot_dir.join("aether-masque.toml");
+    for &edge_ip in candidate_ips.iter().take(6) {
+        let _ = app.emit(
+            "aether-log",
+            format!("[warp-reg] 正在通过优选边缘 IP ({edge_ip}:443) 独立申请 WARP 凭证..."),
+        );
 
-    let mut boot_settings = crate::settings::Settings::default();
-    boot_settings.core_engine = "aether".into();
-    boot_settings.protocol = "masque".into();
-    boot_settings.connection_mode = "proxy".into();
-    boot_settings.socks_address = "127.0.0.1:19877".into();
-    boot_settings.peer = masque_endpoint.into();
-    let boot_env = boot_settings
-        .environment_with_chain(&state_toml, None)
-        .map_err(|e| format!("生成引导注册环境失败: {e}"))?;
+        let Ok(client) = reqwest::Client::builder()
+            .timeout(Duration::from_secs(6))
+            .no_proxy()
+            .resolve(&host, SocketAddr::new(std::net::IpAddr::V4(edge_ip), 443))
+            .user_agent("okhttp/3.12.1")
+            .build()
+        else {
+            continue;
+        };
 
-    let mut cmd = Command::new(&core_bin);
-    cmd.current_dir(&boot_dir)
-        .env_clear()
-        .envs(std::env::vars_os())
-        .envs(boot_env)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("启动内置注册器失败: {e}"))?;
-
-    if let Some(stderr) = child.stderr.take() {
-        let app_err = app.clone();
-        tokio::spawn(async move {
-            use tokio::io::{AsyncBufReadExt, BufReader};
-            let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let _ = app_err.emit("aether-log", format!("[warp-reg-err] {line}"));
-            }
+        let install_id = format!("{:022x}", now_ms());
+        let body = serde_json::json!({
+            "key": client_pub,
+            "install_id": install_id,
+            "fcm_token": format!("{}:APA91b{}", install_id, install_id),
+            "tos": "2024-06-01T00:00:00.000Z",
+            "model": "PC",
+            "serial_number": install_id,
+            "locale": "en_US"
         });
-    }
-    if let Some(stdout) = child.stdout.take() {
-        let app_out = app.clone();
-        tokio::spawn(async move {
-            use tokio::io::{AsyncBufReadExt, BufReader};
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let _ = app_out.emit("aether-log", format!("[warp-reg-out] {line}"));
-            }
-        });
-    }
 
-    let mut parsed_account = None;
-    for _ in 0..60 {
-        for candidate_path in [&masque_toml, &state_toml] {
-            if let Ok(text) = std::fs::read_to_string(candidate_path) {
-                if let Some(acc) = parse_aether_toml_account(&text) {
-                    parsed_account = Some(acc);
-                    break;
+        match client
+            .post(&reg_url)
+            .header("CF-Client-Version", "a-6.11-2223")
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(val) = resp.json::<serde_json::Value>().await {
+                    if let Some(cid) = val["config"]["client_id"]
+                        .as_str()
+                        .filter(|s| !s.is_empty() && *s != "AAAA")
+                    {
+                        let ipv4 = val["config"]["interface"]["addresses"]["v4"]
+                            .as_str()
+                            .unwrap_or("172.16.0.2")
+                            .to_string();
+                        let ipv6 = val["config"]["interface"]["addresses"]["v6"]
+                            .as_str()
+                            .unwrap_or("2606:4700:110:8a36:df92:102a:9602:fa18")
+                            .to_string();
+                        let decoded = B64.decode(cid).unwrap_or_else(|_| vec![0, 0, 0]);
+                        let reserved = [
+                            *decoded.first().unwrap_or(&0),
+                            *decoded.get(1).unwrap_or(&0),
+                            *decoded.get(2).unwrap_or(&0),
+                        ];
+                        let account = WarpAccount {
+                            private_key: priv_key,
+                            public_key: CF_WARP_PUBLIC_KEY.to_string(),
+                            ipv4,
+                            ipv6,
+                            reserved,
+                            client_id: cid.to_string(),
+                        };
+                        if let Ok(json) = serde_json::to_string_pretty(&account) {
+                            let _ = std::fs::write(&account_path, json);
+                        }
+                        let _ = app.emit(
+                            "aether-log",
+                            format!(
+                                "[warp-reg] 独立注册 WARP 账号成功! (client_id: {}, reserved: {:?})",
+                                account.client_id, account.reserved
+                            ),
+                        );
+                        return Ok(account);
+                    }
                 }
             }
+            Ok(resp) => {
+                last_err = format!("边缘 IP {edge_ip} 返回状态 {}", resp.status());
+            }
+            Err(e) => {
+                last_err = format!("边缘 IP {edge_ip} 请求失败: {e}");
+            }
         }
-        if parsed_account.is_some() {
-            break;
-        }
-        if let Ok(Some(status)) = child.try_wait() {
-            let _ = app.emit(
-                "aether-log",
-                format!("[warp-reg] 内置注册器退出 ({status})"),
-            );
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
     }
 
-    let _ = child.kill().await;
-    let _ = child.wait().await;
-
-
-    let account = parsed_account
-        .ok_or_else(|| "内置注册器未能在 15 秒内生成有效 WARP 凭证".to_string())?;
-
-    if let Ok(json) = serde_json::to_string_pretty(&account) {
-        let _ = std::fs::write(&account_path, json);
-    }
-    let _ = app.emit(
-        "aether-log",
-        format!(
-            "[warp-reg] 成功提取真实 WARP 账号凭证! (client_id: {}, reserved: {:?})",
-            account.client_id, account.reserved
-        ),
-    );
-    Ok(account)
+    Err(last_err)
 }
 
 fn build_candidate_targets(is_masque: bool, max_candidates: usize) -> Vec<SocketAddrV4> {
@@ -770,16 +717,41 @@ pub async fn scan_and_warm_cache(
         .and_then(|r| r.ok())
         .ok_or_else(|| "未能探测到可用 MASQUE 引导节点，请检查本地网络连接".to_string())?;
 
-    // 2. 通过 MASQUE 引导隧道注册真实 Cloudflare WARP 账号，然后用 mihomo.exe 实测全部 WARP 节点
+    // 2. 完全独立利用已扫活的 Cloudflare 边缘 IP 轮询注册真实 WARP 账号，再用 mihomo.exe 实测全部 WARP 节点
     let app_wg = app.clone();
     let dir_wg = data_dir.clone();
     let wd_lock_bg = wd_lock.clone();
     let wd_path_bg = wd_path.clone();
     let total_wg = total_found.clone();
     let first_tx_wg = first_tx.clone();
-    let mq_ep = first_mq_node.endpoint.clone();
+    let mq_lock_read = mq_lock.clone();
+    let first_ip: Ipv4Addr = first_mq_node
+        .ip
+        .parse()
+        .unwrap_or_else(|_| Ipv4Addr::new(162, 159, 192, 1));
     let wg_task = tokio::spawn(async move {
-        match bootstrap_warp_account_via_masque(&app_wg, &dir_wg, &mq_ep).await {
+        let mut edge_ips = vec![first_ip];
+        {
+            let store = mq_lock_read.lock().await;
+            for ep in &store.endpoints {
+                if let Ok(ip) = ep.ip.parse::<Ipv4Addr>() {
+                    if !edge_ips.contains(&ip) {
+                        edge_ips.push(ip);
+                    }
+                }
+            }
+        }
+        for fallback in [
+            Ipv4Addr::new(162, 159, 192, 1),
+            Ipv4Addr::new(162, 159, 193, 1),
+            Ipv4Addr::new(188, 114, 96, 1),
+        ] {
+            if !edge_ips.contains(&fallback) {
+                edge_ips.push(fallback);
+            }
+        }
+
+        match register_warp_via_edge_ips(&app_wg, &dir_wg, &edge_ips).await {
             Ok(account) => {
                 probe_warp_nodes_via_mihomo(
                     app_wg,
@@ -795,7 +767,7 @@ pub async fn scan_and_warm_cache(
                 .await;
             }
             Err(e) => {
-                let _ = app_wg.emit("aether-log", format!("[warp-reg] 引导注册失败: {e}"));
+                let _ = app_wg.emit("aether-log", format!("[warp-reg] 独立注册失败: {e}"));
             }
         }
     });
