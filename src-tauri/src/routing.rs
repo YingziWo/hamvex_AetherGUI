@@ -601,8 +601,17 @@ pub async fn wait_for_socks(address: &str, timeout: Duration) -> Result<(), Stri
 
 fn xray_config(request: &RoutingRequest, physical_interface: &str) -> Value {
     let socket: SocketAddr = request.socks_address.parse().unwrap();
-    let mut rules =
-        vec![json!({"type":"field","process":["aether.exe","xray.exe"],"outboundTag":"direct"})];
+    let mut rules = vec![json!({
+        "type": "field",
+        "process": [
+            "aether.exe",
+            "xray.exe",
+            "mihomo.exe",
+            "psiphon-tunnel-core.exe",
+            "openvpn.exe"
+        ],
+        "outboundTag": "direct"
+    })];
     if request.dns_leak_protection {
         rules.push(json!({"type":"field","network":"tcp,udp","port":"53","outboundTag":"aether"}));
     }
@@ -1434,7 +1443,7 @@ fn read_log_tail(path: &Path) -> String {
 /// `%LOCALAPPDATA%\{APP_IDENTIFIER}` on Windows. The elevated helper is started as
 /// a bare CLI process and has no `AppHandle`, so it derives the same location from
 /// its own environment rather than trusting the caller to name it.
-const APP_IDENTIFIER: &str = "io.github.hamvex.aether-gui";
+const APP_IDENTIFIER: &str = "io.github.hamvex.aether-gui-multilang";
 const REQUEST_FILE_NAME: &str = "request.json";
 
 /// `fs::canonicalize` returns Windows verbatim paths (`\\?\C:\...`). Those are
