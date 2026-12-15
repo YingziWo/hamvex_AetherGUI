@@ -228,14 +228,14 @@ pub fn generate_auto_warp_mihomo_config(
     };
 
     let generated = format!(
-        "socks-port: {socks_port}\n\
+        "mixed-port: {socks_port}\n\
 bind-address: \"127.0.0.1\"\n\
+allow-lan: false\n\
 mode: global\n\
 log-level: info\n\
 ipv6: false\n\
 geodata-mode: false\n\
 geo-auto-update: false\n\
-external-controller: \"\"\n\
 \n\
 proxies:\n\
   - name: \"warp-auto\"\n\
@@ -463,7 +463,7 @@ pub async fn start_extra_pipeline(
                 crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), prefer_masque)
                     .await?;
             let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
-            let use_amnezia = matches!(proto, "awg" | "smart");
+            let use_amnezia = proto == "awg";
             generate_auto_warp_mihomo_config(
                 &account,
                 &first_node,
