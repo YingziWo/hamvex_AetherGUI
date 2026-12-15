@@ -84,7 +84,13 @@ async fn connect(
         )
         .await?;
 
-        // 验证出口 SOCKS5 通道真实出海连通性，并初始化 exit_ip 供 PING / LOCATION 实时显示
+        // [HOP-3] 本机出口 SOCKS5 通道真实出海探针，并将结果记录到 pipeline_trace.log
+        if let Some(data_dir) = app.path().app_local_data_dir().ok() {
+            extra_cores::append_pipeline_trace(
+                &data_dir,
+                &format!("[HOP-3 出口探针] 正在通过 {} 探测出海连通性...", settings.socks_address),
+            );
+        }
         if let Ok(Some(probe)) = run_trace_probe(
             &app,
             &state.process,
@@ -93,17 +99,28 @@ async fn connect(
             true,
             "socks_https",
             "extra_connect_validation",
-            3,
+            2,
             true,
         )
         .await
         {
+            if let Some(data_dir) = app.path().app_local_data_dir().ok() {
+                extra_cores::append_pipeline_trace(
+                    &data_dir,
+                    &format!("[HOP-3 出口成功] exit_ip={}, latency={}ms", probe.exit_ip, probe.latency_ms),
+                );
+            }
             let mut cache = location_cache().lock().await;
             if cache.exit_ip != probe.exit_ip {
                 cache.location.clear();
                 cache.retry_after = None;
             }
             cache.exit_ip = probe.exit_ip;
+        } else if let Some(data_dir) = app.path().app_local_data_dir().ok() {
+            extra_cores::append_pipeline_trace(
+                &data_dir,
+                "[HOP-3 出口失败] 通过本地 SOCKS5 端口未能访问外部 trace 接口",
+            );
         }
 
         if settings.connection_mode == "vpn" {
