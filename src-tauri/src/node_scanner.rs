@@ -843,9 +843,24 @@ pub async fn scan_and_warm_cache(
         );
     });
 
-    match tokio::time::timeout(Duration::from_secs(30), first_rx).await {
+    // 优先等待真实 WARP UDP 隧道（12 秒）；若当前运营商完全封锁非 443 UDP 端口，Smart 模式自动无缝切换到已实测可用的 443 端口节点
+    match tokio::time::timeout(Duration::from_secs(12), first_rx).await {
         Ok(Ok(first_node)) => Ok(first_node),
-        _ => Err("未能实测到可用的 Cloudflare WARP/MASQUE 节点，请检查本地网络连接".into()),
+        _ => {
+            let store = mq_lock.lock().await;
+            if let Some(best_mq) = store.endpoints.iter().min_by_key(|n| n.rtt_ms).cloned() {
+                let _ = app.emit(
+                    "aether-log",
+                    format!(
+                        "[scanner] 当前网络限制非 443 UDP 端口，Smart Connect 自动切换至 443 穿透通道 ({})",
+                        best_mq.endpoint
+                    ),
+                );
+                Ok(best_mq)
+            } else {
+                Err("未能实测到可用的 Cloudflare WARP/MASQUE 节点，请检查本地网络连接".into())
+            }
+        }
     }
 }
 
