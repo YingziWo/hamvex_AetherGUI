@@ -3,6 +3,7 @@ mod chain;
 mod connected_time;
 mod endpoint_cache;
 mod extra_cores;
+mod node_scanner;
 mod process;
 mod protocol;
 pub mod routing;
@@ -69,6 +70,9 @@ async fn connect(
 
     // 非侵入式引擎分流：选中 Mihomo 或 OpenVPN 独立核心时，走独立生命周期，原作代码一字不动
     if settings.core_engine == "mihomo" || settings.core_engine == "openvpn" {
+        let started_ms = unix_time_ms();
+        let started_mono = monotonic_ms();
+        let tl_id = format!("extra-{session_token}-{started_ms}");
         let _generation = extra_cores::start_extra_pipeline(
             app.clone(),
             state.process.clone(),
@@ -76,12 +80,47 @@ async fn connect(
             None,
         )
         .await?;
+
+        if settings.connection_mode == "vpn" {
+            if let Err(error) = state
+                .routing
+                .start(
+                    app.clone(),
+                    &settings,
+                    state.process.clone(),
+                    started_ms,
+                    started_mono,
+                    tl_id,
+                    session_token,
+                )
+                .await
+            {
+                extra_cores::stop_all_extra_processes().await;
+                let _ = state.routing.stop(&app).await;
+                emit_status(&app, "disconnected", None, None);
+                return Err(format!("VPN Mode could not start: {error}"));
+            }
+        }
+
         state.process.mark_connected().await;
+        if let Ok(dir) = app.path().app_local_data_dir() {
+            let store = dir.join("connected-time.json");
+            let mut tracker = state.time_tracker.lock().await;
+            if tracker.store_path() != store {
+                tracker.retarget_store(store);
+            }
+            tracker.on_connected(&connected_time::system_clock());
+        }
+        let mode_label = if settings.connection_mode == "vpn" {
+            "System-wide VPN Mode"
+        } else {
+            "SOCKS5 proxy"
+        };
         emit_status(
             &app,
             "connected",
             None,
-            Some(format!("{} ({}) is ready", settings.core_engine, settings.protocol).into()),
+            Some(format!("{} ({}) {mode_label} is ready", settings.core_engine, settings.protocol).into()),
         );
         return Ok(());
     }
