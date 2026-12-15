@@ -70,6 +70,9 @@ async fn connect(
 
     // 非侵入式引擎分流：选中 Mihomo 或 OpenVPN 独立核心时，走独立生命周期，原作代码一字不动
     if settings.core_engine == "mihomo" || settings.core_engine == "openvpn" {
+        state.relays.stop().await;
+        let _ = state.process.stop().await;
+        let _ = state.routing.stop(&app).await;
         let started_ms = unix_time_ms();
         let started_mono = monotonic_ms();
         let tl_id = format!("extra-{session_token}-{started_ms}");
