@@ -30,6 +30,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["loggin
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "stream", "json"] }
 futures-util = "0.3"
 sha2 = "0.10"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
 webpki-roots = "1"
 regex = "1"
 base64 = "0.22"
