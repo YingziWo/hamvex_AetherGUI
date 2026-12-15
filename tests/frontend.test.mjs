@@ -50,8 +50,8 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
     read('../src/app.js'), read('../src-tauri/src/protocol.rs'), read('../src-tauri/src/settings.rs'), read('../src-tauri/src/lib.rs')
   ]);
   // Frontend display order mirrors the backend canonical order (asserted at runtime too).
-  assert.match(app, /mihomo:\s*\['awg','wg','masque','awg\+psiphon','wg\+psiphon','masque\+psiphon','awg\+ovpngate','wg\+ovpngate','masque\+ovpngate'\]/);
-  assert.match(app, /openvpn:\s*\['vpngate','proton-guest','proton-user'\]/);
+  assert.match(app, /mihomo:\s*\['smart','mihomo','awg','wg','masque','awg\+psiphon','wg\+psiphon','masque\+psiphon','awg\+ovpngate','wg\+ovpngate','masque\+ovpngate'\]/);
+  assert.match(app, /openvpn:\s*\['smart','openvpn','vpngate','proton-guest','proton-user'\]/);
   assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 23\]/);
   assert.match(protocol, /pub const PROTOCOLS: \[&str; 23\]/);
   // Exactly 12 combined entries in the storage contract (4 psiphon + 3 tor + 2 openvpn + 3 ovpngate).
