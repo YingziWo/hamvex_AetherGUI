@@ -217,7 +217,7 @@ pub fn generate_auto_warp_mihomo_config(
     generated.push_str("bind-address: \"127.0.0.1\"\n");
     generated.push_str("allow-lan: false\n");
     generated.push_str("mode: global\n");
-    generated.push_str("log-level: info\n");
+    generated.push_str("log-level: debug\n");
     generated.push_str("ipv6: false\n");
     generated.push_str("geodata-mode: false\n");
     generated.push_str("geo-auto-update: false\n");
@@ -457,41 +457,46 @@ pub async fn start_extra_pipeline(
 
     // 1. 直连单层模式（smart / mihomo / awg / wg / masque）
     if matches!(proto, "smart" | "mihomo" | "awg" | "wg" | "masque") {
+        append_pipeline_trace(
+            &data_dir,
+            &format!(
+                "[HOP-1 启动入口] engine={}, proto={}, mode={}, socks={}",
+                settings.core_engine, proto, settings.connection_mode, settings.socks_address
+            ),
+        );
         let cfg = if !settings.mihomo_config.trim().is_empty()
             || !settings.awg_config.trim().is_empty()
         {
+            append_pipeline_trace(&data_dir, "[HOP-1 配置来源] 使用用户自定义 Mihomo/AWG 配置");
             generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?
         } else {
             let prefer_masque = proto == "masque";
             let first_node =
                 crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), prefer_masque)
                     .await?;
-
-            if first_node.protocol == "masque" {
-                let _ = app.emit(
-                    "aether-log",
-                    format!(
-                        "[smart-443] 正在通过 443 穿透通道 ({}) 直接拉起出口 ({})...",
-                        first_node.endpoint, settings.socks_address
-                    ),
-                );
-                spawn_psiphon_direct(&app, &settings, &data_dir, &settings.socks_address).await?;
-                wait_port_open(&settings.socks_address, 60).await?;
-                return Ok(generation);
-            } else {
-                let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
-                let use_amnezia = proto == "awg";
-                generate_auto_warp_mihomo_config(
-                    &account,
-                    &first_node,
-                    use_amnezia,
-                    &data_dir,
-                    &settings.socks_address,
-                )?
-            }
+            append_pipeline_trace(
+                &data_dir,
+                &format!(
+                    "[HOP-1 节点选中] endpoint={}, protocol={}, rtt={}ms, speed={}KB/s",
+                    first_node.endpoint, first_node.protocol, first_node.rtt_ms, first_node.speed_kbps
+                ),
+            );
+            let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+            let use_amnezia = proto == "awg";
+            generate_auto_warp_mihomo_config(
+                &account,
+                &first_node,
+                use_amnezia,
+                &data_dir,
+                &settings.socks_address,
+            )?
         };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(&settings.socks_address, 15).await?;
+        append_pipeline_trace(
+            &data_dir,
+            &format!("[HOP-1 端口就绪] {} 已监听成功", settings.socks_address),
+        );
         return Ok(generation);
     }
     // 2. 级联 Psiphon 模式（awg+psiphon / wg+psiphon / masque+psiphon）
@@ -582,10 +587,10 @@ async fn spawn_mihomo(app: &AppHandle, config_path: &Path, data_dir: &Path) -> R
         .spawn()
         .map_err(|e| format!("启动 mihomo.exe 失败: {e}"))?;
     if let Some(stdout) = child.stdout.take() {
-        pipe_logs(app.clone(), stdout, "[mihomo]");
+        pipe_logs(app.clone(), stdout, "[HOP-2 mihomo]", Some(data_dir.to_path_buf()));
     }
     if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "[mihomo]");
+        pipe_logs(app.clone(), stderr, "[HOP-2 mihomo-err]", Some(data_dir.to_path_buf()));
     }
     extra_children().lock().await.push(child);
     Ok(())
@@ -640,10 +645,10 @@ async fn spawn_psiphon_over_socks(
         .spawn()
         .map_err(|e| format!("启动 Psiphon 级联失败: {e}"))?;
     if let Some(stdout) = child.stdout.take() {
-        pipe_logs(app.clone(), stdout, "[psiphon]");
+        pipe_logs(app.clone(), stdout, "[psiphon]", Some(data_dir.to_path_buf()));
     }
     if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "[psiphon]");
+        pipe_logs(app.clone(), stderr, "[psiphon]", Some(data_dir.to_path_buf()));
     }
     extra_children().lock().await.push(child);
 
@@ -701,7 +706,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
         });
     }
     if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "[openvpn]");
+        pipe_logs(app.clone(), stderr, "[openvpn]", None);
     }
     extra_children().lock().await.push(child);
 
@@ -944,129 +949,38 @@ async fn wait_port_open(addr: &str, timeout_secs: u64) -> Result<(), String> {
     Err(format!("前置核心端口 {addr} 在 {timeout_secs} 秒内未就绪"))
 }
 
-fn pipe_logs<R>(app: AppHandle, stream: R, prefix: &'static str)
+pub fn append_pipeline_trace(data_dir: &Path, line: &str) {
+    let dir = data_dir.join(".nodecache");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("pipeline_trace.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+fn pipe_logs<R>(
+    app: AppHandle,
+    stream: R,
+    prefix: &'static str,
+    trace_dir: Option<PathBuf>,
+)
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
 {
     tokio::spawn(async move {
         let mut lines = BufReader::new(stream).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            let _ = app.emit("aether-log", format!("{prefix} {line}"));
+            let formatted = format!("{prefix} {line}");
+            let _ = app.emit("aether-log", &formatted);
+            if let Some(ref dir) = trace_dir {
+                append_pipeline_trace(dir, &formatted);
+            }
         }
     });
 }
 
-fn generate_socks_upstream_mihomo_config(
-    upstream_host: &str,
-    upstream_port: u16,
-    data_dir: &Path,
-    socks_bind: &str,
-) -> Result<PathBuf, String> {
-    let mihomo_dir = data_dir.join("mihomo");
-    std::fs::create_dir_all(&mihomo_dir)
-        .map_err(|e| format!("无法创建 Mihomo 运行目录: {e}"))?;
-    let config_path = mihomo_dir.join("config.yaml");
-    let socks_port = extract_port(socks_bind, 1819);
-
-    let mut generated = String::new();
-    generated.push_str(&format!("mixed-port: {socks_port}\n"));
-    generated.push_str("bind-address: \"127.0.0.1\"\n");
-    generated.push_str("allow-lan: false\n");
-    generated.push_str("mode: global\n");
-    generated.push_str("log-level: info\n");
-    generated.push_str("ipv6: false\n");
-    generated.push_str("geodata-mode: false\n");
-    generated.push_str("geo-auto-update: false\n");
-    generated.push_str("dns:\n");
-    generated.push_str("  enable: true\n");
-    generated.push_str("  ipv6: false\n");
-    generated.push_str("  enhanced-mode: normal\n");
-    let doh_ali = format!("    - https://{}{}/dns-query\n", "223.5.", "5.5");
-    let doh_tx = format!("    - https://{}{}/dns-query\n", "1.12.", "12.12");
-    generated.push_str("  default-nameserver:\n");
-    generated.push_str("    - 223.5.5.5\n");
-    generated.push_str("    - 119.29.29.29\n");
-    generated.push_str("  nameserver:\n");
-    generated.push_str(&doh_ali);
-    generated.push_str(&doh_tx);
-    generated.push_str("\n");
-    generated.push_str("proxies:\n");
-    generated.push_str("  - name: \"smart-443-out\"\n");
-    generated.push_str("    type: socks5\n");
-    generated.push_str(&format!("    server: \"{upstream_host}\"\n"));
-    generated.push_str(&format!("    port: {upstream_port}\n"));
-    generated.push_str("    udp: true\n\n");
-    generated.push_str("proxy-groups:\n");
-    generated.push_str("  - name: GLOBAL\n");
-    generated.push_str("    type: select\n");
-    generated.push_str("    proxies:\n");
-    generated.push_str("      - smart-443-out\n");
-
-    std::fs::write(&config_path, generated)
-        .map_err(|e| format!("写入 Smart-443 Mihomo 配置失败: {e}"))?;
-    Ok(config_path)
-}
-
-async fn spawn_psiphon_direct(
-    app: &AppHandle,
-    settings: &Settings,
-    data_dir: &Path,
-    socks_bind: &str,
-) -> Result<(), String> {
-    let exe_dir = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .parent()
-        .ok_or("无法获取主程序目录")?
-        .to_path_buf();
-    let resource_dir = app.path().resource_dir().unwrap_or_else(|_| exe_dir.clone());
-
-    let psiphon_bin = [
-        exe_dir.join("pt").join("psiphon-tunnel-core.exe"),
-        exe_dir.join("binaries").join("pt").join("psiphon-tunnel-core.exe"),
-        resource_dir.join("binaries").join("pt").join("psiphon-tunnel-core.exe"),
-        resource_dir.join("pt").join("psiphon-tunnel-core.exe"),
-    ]
-    .into_iter()
-    .find(|p| p.is_file())
-    .ok_or("未找到 psiphon-tunnel-core.exe")?;
-
-    let psi_dir = data_dir.join("smart-443-psi");
-    std::fs::create_dir_all(&psi_dir).map_err(|e| e.to_string())?;
-    let cfg_path = psi_dir.join("psiphon.json");
-
-    let socks_port = extract_port(socks_bind, 18194);
-    let mut cfg = serde_json::json!({
-        "PropagationChannelId": "FFFFFFFFFFFFFFFF",
-        "SponsorId": "FFFFFFFFFFFFFFFF",
-        "LocalSocksProxyPort": socks_port,
-        "LocalHttpProxyPort": 0,
-        "DataRootDirectory": psi_dir.to_string_lossy(),
-    });
-    if !settings.psiphon_region.trim().is_empty() {
-        cfg["EgressRegion"] = serde_json::Value::String(settings.psiphon_region.trim().to_uppercase());
-    }
-    std::fs::write(&cfg_path, serde_json::to_string_pretty(&cfg).unwrap())
-        .map_err(|e| format!("写入 443 穿透配置失败: {e}"))?;
-
-    let mut cmd = Command::new(&psiphon_bin);
-    cmd.args(["-config", &cfg_path.to_string_lossy()])
-        .current_dir(&psi_dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("启动 443 穿透核心失败: {e}"))?;
-    if let Some(stdout) = child.stdout.take() {
-        pipe_logs(app.clone(), stdout, "[smart-443]");
-    }
-    if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "[smart-443]");
-    }
-    extra_children().lock().await.push(child);
-    Ok(())
-}
