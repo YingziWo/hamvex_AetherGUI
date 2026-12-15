@@ -236,6 +236,16 @@ log-level: info\n\
 ipv6: false\n\
 geodata-mode: false\n\
 geo-auto-update: false\n\
+dns:\n\
+  enable: true\n\
+  ipv6: false\n\
+  enhanced-mode: normal\n\
+  default-nameserver:\n\
+    - 223.5.5.5\n\
+    - 119.29.29.29\n\
+  nameserver:\n\
+    - 223.5.5.5\n\
+    - 119.29.29.29\n\
 \n\
 proxies:\n\
   - name: \"warp-auto\"\n\
@@ -248,7 +258,6 @@ proxies:\n\
     reserved: [{}, {}, {}]\n\
     mtu: 1280\n\
     udp: true\n\
-    remote-dns-resolve: true\n\
 {amnezia_block}\n\
 proxy-groups:\n\
   - name: GLOBAL\n\
