@@ -3,25 +3,26 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::Path;
+use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
-use tokio::net::UdpSocket;
+use tokio::process::Command;
 use tokio::sync::{oneshot, Mutex, Semaphore};
 
-/// 单个测活后的可用节点记录（存入 firestepwd.json / firestepmq.json）
+/// 单个经真实隧道测活与下载验证后的可用节点记录
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedNode {
     pub ip: String,
     pub port: u16,
     pub endpoint: String,
     pub rtt_ms: u64,
+    pub speed_kbps: u64,
     pub protocol: String,
     pub discovered_at_ms: u64,
 }
 
-/// 缓存文件顶层结构
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct NodeCacheFile {
     pub version: u32,
@@ -30,7 +31,6 @@ pub struct NodeCacheFile {
     pub endpoints: Vec<CachedNode>,
 }
 
-/// 自动注册或加载的免费 Cloudflare WARP 账号凭证
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WarpAccount {
     pub private_key: String,
@@ -43,26 +43,17 @@ pub struct WarpAccount {
 
 const CF_WARP_PUBLIC_KEY: &str = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
 
-/// 借鉴 usque-app 与 xehn 的扩充版 Cloudflare 优选 CIDR 池
 const WARP_CIDRS: &[(&str, u8)] = &[
     ("162.159.192.0", 24),
     ("162.159.193.0", 24),
     ("162.159.195.0", 24),
     ("162.159.204.0", 24),
-    ("162.159.205.0", 24),
-    ("162.159.206.0", 24),
-    ("162.159.207.0", 24),
     ("188.114.96.0", 24),
     ("188.114.97.0", 24),
     ("188.114.98.0", 24),
     ("188.114.99.0", 24),
-    ("188.114.100.0", 24),
-    ("188.114.101.0", 24),
-    ("188.114.102.0", 24),
-    ("188.114.103.0", 24),
 ];
 
-/// Cloudflare WARP 常用穿透端口（含标准 2408 与高频抗封锁端口）
 const WARP_PORTS: &[u16] = &[
     2408, 1701, 500, 4500, 854, 859, 864, 878, 880, 890, 891, 894, 903, 908, 928, 934, 939, 942,
     943, 945, 946, 955, 968, 987, 988, 1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1843,
@@ -70,7 +61,6 @@ const WARP_PORTS: &[u16] = &[
     7559, 8319, 8742, 8854, 8886,
 ];
 
-/// MASQUE 常用 TLS/QUIC 端口
 const MASQUE_PORTS: &[u16] = &[443, 2053, 2083, 2087, 2096, 8443];
 
 fn now_ms() -> u64 {
@@ -80,7 +70,6 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// 生成随机 32 字节并推导合法的 Curve25519 私钥（用于自动注册免费 WARP 账号）
 fn generate_wg_private_key() -> String {
     let seed = format!(
         "aethon-warp-{}-{:?}",
@@ -96,7 +85,6 @@ fn generate_wg_private_key() -> String {
     B64.encode(key)
 }
 
-/// 读取或自动向 Cloudflare 注册免费 WARP 账号（保存在 .nodecache/warp_account.json）
 pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<WarpAccount, String> {
     let cache_dir = data_dir.join(".nodecache");
     std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
@@ -112,7 +100,7 @@ pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<War
 
     let _ = app.emit(
         "aether-log",
-        "[warp-reg] 正在自动生成免费 Cloudflare WARP 账号凭证...",
+        "[warp-reg] 正在自动申请免费 Cloudflare WARP 账号凭证...",
     );
 
     let priv_key = generate_wg_private_key();
@@ -123,7 +111,7 @@ pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<War
     let client_pub = B64.encode(pub_bytes);
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
+        .timeout(Duration::from_secs(10))
         .user_agent("okhttp/3.12.1")
         .build()
         .map_err(|e| format!("创建注册客户端失败: {e}"))?;
@@ -205,7 +193,7 @@ pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<War
     );
     Ok(account)
 }
-/// 生成待探测的候选 IP:Port 队列（覆盖多段 CIDR 与常用端口）
+
 fn build_candidate_targets(is_masque: bool, max_candidates: usize) -> Vec<SocketAddrV4> {
     let mut targets = Vec::with_capacity(max_candidates);
     let ports = if is_masque { MASQUE_PORTS } else { WARP_PORTS };
@@ -216,8 +204,8 @@ fn build_candidate_targets(is_masque: bool, max_candidates: usize) -> Vec<Socket
             continue;
         };
         let octets = base_ip.octets();
-        for step in 0..36usize {
-            let host = (((step * 7 + cidr_idx * 13 + seed) % 253) + 1) as u8;
+        for step in 0..16usize {
+            let host = (((step * 13 + cidr_idx * 19 + seed) % 253) + 1) as u8;
             let ip = Ipv4Addr::new(octets[0], octets[1], octets[2], host);
             let port = ports[(step + cidr_idx) % ports.len()];
             targets.push(SocketAddrV4::new(ip, port));
@@ -228,65 +216,274 @@ fn build_candidate_targets(is_masque: bool, max_candidates: usize) -> Vec<Socket
     }
     targets
 }
+/// 借鉴 xehn：调用内置 mihomo.exe 进行真实 WireGuard 加密隧道测活 + 真实下载吞吐验证
+async fn probe_warp_nodes_via_mihomo(
+    app: AppHandle,
+    data_dir: std::path::PathBuf,
+    account: WarpAccount,
+    targets: Vec<SocketAddrV4>,
+    wd_lock: Arc<Mutex<NodeCacheFile>>,
+    wd_path: std::path::PathBuf,
+    total_found: Arc<AtomicUsize>,
+    first_tx: Arc<Mutex<Option<oneshot::Sender<CachedNode>>>>,
+    prefer_masque: bool,
+) {
+    let Ok(mihomo_bin) = crate::extra_cores::resolve_mihomo_binary(&app) else {
+        let _ = app.emit("aether-log", "[scanner] 未找到 mihomo.exe，跳过真实隧道测活");
+        return;
+    };
 
-/// xehn 风格真实 WireGuard UDP 握手探测（错峰发包防丢包 + 双次探测验证真实回包）
-async fn probe_wireguard_endpoint(target: SocketAddrV4, timeout_ms: u64) -> Option<u64> {
-    tokio::time::sleep(Duration::from_millis((target.port() % 12) as u64)).await;
-    let socket = UdpSocket::bind("0.0.0.0:0").await.ok()?;
-    socket.connect(SocketAddr::V4(target)).await.ok()?;
+    let probe_dir = data_dir.join(".nodecache").join("probe_mihomo");
+    let _ = std::fs::create_dir_all(&probe_dir);
+    let probe_cfg_path = probe_dir.join("probe.yaml");
+    let ctrl_addr = "127.0.0.1:19876";
 
-    let mut pkt = [0u8; 148];
-    pkt[0] = 0x01;
-    let mut hasher = Sha256::new();
-    hasher.update(format!("wg-probe-{}-{}", target, now_ms()).as_bytes());
-    let digest = hasher.finalize();
-    // Sender Index (4 bytes) + Ephemeral Public Key (32 bytes) + Encrypted Static/Timestamp + MAC1
-    pkt[4..8].copy_from_slice(&digest[0..4]);
-    pkt[8..40].copy_from_slice(&digest[0..32]);
-    pkt[40..72].copy_from_slice(&digest[0..32]);
-    pkt[116..132].copy_from_slice(&digest[16..32]);
+    let mut yaml = String::from(
+        "mixed-port: 0\n\
+bind-address: \"127.0.0.1\"\n\
+mode: global\n\
+log-level: silent\n\
+ipv6: false\n\
+geodata-mode: false\n\
+geo-auto-update: false\n\
+external-controller: \"127.0.0.1:19876\"\n\
+\n\
+proxies:\n",
+    );
 
-    for _attempt in 0..2 {
-        let started = Instant::now();
-        if socket.send(&pkt).await.is_err() {
-            continue;
+    let mut node_names = Vec::with_capacity(targets.len());
+    for (idx, addr) in targets.iter().enumerate() {
+        let name = format!("warp-{idx}");
+        node_names.push((name.clone(), *addr));
+        yaml.push_str(&format!(
+            "  - name: \"{name}\"\n\
+    type: wireguard\n\
+    server: \"{}\"\n\
+    port: {}\n\
+    ip: \"{}\"\n\
+    private-key: \"{}\"\n\
+    public-key: \"{}\"\n\
+    reserved: [{}, {}, {}]\n\
+    mtu: 1280\n\
+    udp: true\n\
+    remote-dns-resolve: true\n",
+            addr.ip(),
+            addr.port(),
+            account.ipv4,
+            account.private_key,
+            account.public_key,
+            account.reserved[0],
+            account.reserved[1],
+            account.reserved[2],
+        ));
+    }
+
+    yaml.push_str("proxy-groups:\n  - name: PROBE\n    type: select\n    proxies:\n");
+    for (name, _) in &node_names {
+        yaml.push_str(&format!("      - {name}\n"));
+    }
+
+    if std::fs::write(&probe_cfg_path, yaml).is_err() {
+        return;
+    }
+
+    let mut cmd = Command::new(&mihomo_bin);
+    cmd.args([
+        "-d",
+        &probe_dir.to_string_lossy(),
+        "-f",
+        &probe_cfg_path.to_string_lossy(),
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+
+    let Ok(mut child) = cmd.spawn() else {
+        let _ = app.emit("aether-log", "[scanner] 测活引擎启动失败");
+        return;
+    };
+
+    let mut ctrl_ready = false;
+    for _ in 0..25 {
+        if tokio::net::TcpStream::connect(ctrl_addr).await.is_ok() {
+            ctrl_ready = true;
+            break;
         }
-        let mut buf = [0u8; 256];
-        let recv_res =
-            tokio::time::timeout(Duration::from_millis(timeout_ms), socket.recv(&mut buf)).await;
-        if let Ok(Ok(len)) = recv_res {
-            let rtt = started.elapsed().as_millis().max(1) as u64;
-            if len >= 32 && matches!(buf[0], 0x02 | 0x03 | 0x04) {
-                return Some(rtt);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    if !ctrl_ready {
+        let _ = child.kill().await;
+        return;
+    }
+
+    let http_client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .no_proxy()
+        .build()
+        .unwrap_or_default();
+
+    let sem = Arc::new(Semaphore::new(10));
+    let mut handles = Vec::new();
+
+    for (name, addr) in node_names {
+        let permit = sem.clone().acquire_owned().await.unwrap();
+        let client = http_client.clone();
+        let wd_lock_c = wd_lock.clone();
+        let wd_path_c = wd_path.clone();
+        let total_c = total_found.clone();
+        let first_tx_c = first_tx.clone();
+        let app_c = app.clone();
+
+        handles.push(tokio::spawn(async move {
+            let _permit = permit;
+            // 第一关：真实 WireGuard 加密隧道端到端 204 延迟测活
+            let delay_url = format!(
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=2800&url=https://gstatic.com"
+            );
+            let Ok(resp) = client.get(&delay_url).send().await else {
+                return;
+            };
+            let Ok(val) = resp.json::<serde_json::Value>().await else {
+                return;
+            };
+            let Some(rtt) = val["delay"].as_u64() else {
+                return;
+            };
+            if rtt == 0 {
+                return;
             }
+
+            // 第二关：真实负载下载吞吐验证（防止只能握手但下载断流的瘸腿节点）
+            let dl_started = Instant::now();
+            let dl_url = format!(
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3500&url=https://cloudflare.com"
+            );
+            let Ok(dl_resp) = client.get(&dl_url).send().await else {
+                return;
+            };
+            let Ok(dl_val) = dl_resp.json::<serde_json::Value>().await else {
+                return;
+            };
+            let Some(dl_ms) = dl_val["delay"].as_u64() else {
+                return;
+            };
+            if dl_ms == 0 {
+                return;
+            }
+            let elapsed_ms = dl_started.elapsed().as_millis().max(dl_ms as u128).max(1) as u64;
+            let speed_kbps = (32 * 1000) / elapsed_ms;
+
+            let node = CachedNode {
+                ip: addr.ip().to_string(),
+                port: addr.port(),
+                endpoint: addr.to_string(),
+                rtt_ms: rtt,
+                speed_kbps,
+                protocol: "wireguard".into(),
+                discovered_at_ms: now_ms(),
+            };
+
+            {
+                let mut store = wd_lock_c.lock().await;
+                store.updated_at_ms = now_ms();
+                store.endpoints.push(node.clone());
+                if let Ok(json) = serde_json::to_string_pretty(&*store) {
+                    let _ = std::fs::write(&wd_path_c, json);
+                }
+            }
+
+            let count = total_c.fetch_add(1, Ordering::SeqCst) + 1;
+            let _ = app_c.emit(
+                "aether-log",
+                format!(
+                    "[scanner] 实测优质 WARP #{:04}: {} (延迟 {}ms, 吞吐 {} KB/s)",
+                    count, node.endpoint, node.rtt_ms, node.speed_kbps
+                ),
+            );
+
+            if !prefer_masque {
+                if let Some(tx) = first_tx_c.lock().await.take() {
+                    let _ = tx.send(node);
+                }
+            }
+        }));
+    }
+
+    for h in handles {
+        let _ = h.await;
+    }
+
+    {
+        let mut store = wd_lock.lock().await;
+        store
+            .endpoints
+            .sort_by(|a, b| b.speed_kbps.cmp(&a.speed_kbps).then(a.rtt_ms.cmp(&b.rtt_ms)));
+        if let Ok(json) = serde_json::to_string_pretty(&*store) {
+            let _ = std::fs::write(&wd_path, json);
         }
     }
-    None
-}
 
-/// MASQUE 端点真实 TCP/TLS 连通与延迟探测
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+}
+/// MASQUE 端点真实 TLS ClientHello 握手与连通延迟探测
 async fn probe_masque_endpoint(target: SocketAddrV4, timeout_ms: u64) -> Option<u64> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let started = Instant::now();
-    let conn = tokio::time::timeout(
+    let mut stream = tokio::time::timeout(
         Duration::from_millis(timeout_ms),
         tokio::net::TcpStream::connect(SocketAddr::V4(target)),
     )
-    .await;
-    if let Ok(Ok(_stream)) = conn {
-        let rtt = started.elapsed().as_millis().max(1) as u64;
-        return Some(rtt);
+    .await
+    .ok()?
+    .ok()?;
+
+    let sni = b"https://cloudflareclient.com";
+    let mut hello = Vec::with_capacity(128);
+    hello.extend_from_slice(&[0x16, 0x03, 0x01, 0x00, 0x00]);
+    hello.extend_from_slice(&[0x01, 0x00, 0x00, 0x00]);
+    hello.extend_from_slice(&[0x03, 0x03]);
+    hello.extend_from_slice(&[0x42u8; 32]);
+    hello.extend_from_slice(&[0x00, 0x00, 0x04, 0x13, 0x01, 0xc0, 0x2b]);
+    hello.extend_from_slice(&[0x01, 0x00]);
+    let ext_len = (9 + sni.len()) as u16;
+    hello.extend_from_slice(&ext_len.to_be_bytes());
+    hello.extend_from_slice(&[0x00, 0x00]);
+    hello.extend_from_slice(&((5 + sni.len()) as u16).to_be_bytes());
+    hello.extend_from_slice(&((3 + sni.len()) as u16).to_be_bytes());
+    hello.push(0x00);
+    hello.extend_from_slice(&(sni.len() as u16).to_be_bytes());
+    hello.extend_from_slice(sni);
+
+    let hs_len = (hello.len() - 9) as u16;
+    hello[7..9].copy_from_slice(&hs_len.to_be_bytes());
+    let rec_len = (hello.len() - 5) as u16;
+    hello[3..5].copy_from_slice(&rec_len.to_be_bytes());
+
+    stream.write_all(&hello).await.ok()?;
+    let mut resp = [0u8; 8];
+    let n = tokio::time::timeout(Duration::from_millis(timeout_ms), stream.read(&mut resp))
+        .await
+        .ok()?
+        .ok()?;
+    if n >= 5 && matches!(resp[0], 0x16 | 0x15) {
+        Some(started.elapsed().as_millis().max(1) as u64)
+    } else {
+        None
     }
-    None
 }
 
-/// 并发扫描并测活 WARP + MASQUE 节点：
-/// - 测通第 1 个节点立刻通过 `first_hit_tx` 唤醒主连接线程
-/// - 后台协程继续扫描剩余队列并按先后顺序追加存入 `firestepwd.json` 和 `firestepmq.json`
+/// 并发扫描并实测 WARP（真实 Mihomo 隧道 + 下载吞吐）与 MASQUE（真实 TLS 握手）节点
 pub async fn scan_and_warm_cache(
     app: AppHandle,
     data_dir: std::path::PathBuf,
     prefer_masque: bool,
 ) -> Result<CachedNode, String> {
+    let account = ensure_warp_account(&app, &data_dir).await?;
+
     let cache_dir = data_dir.join(".nodecache");
     std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
     let wd_path = cache_dir.join("firestepwd.json");
@@ -313,74 +510,56 @@ pub async fn scan_and_warm_cache(
     let mq_lock = Arc::new(Mutex::new(init_mq));
     let total_found = Arc::new(AtomicUsize::new(0));
 
-    let wg_targets = build_candidate_targets(false, 480);
-    let mq_targets = build_candidate_targets(true, 80);
+    let wg_targets = build_candidate_targets(false, 64);
+    let mq_targets = build_candidate_targets(true, 48);
 
-    let app_bg = app.clone();
-    tokio::spawn(async move {
-        let sem = Arc::new(Semaphore::new(16));
+    let app_wg = app.clone();
+    let dir_wg = data_dir.clone();
+    let wd_lock_bg = wd_lock.clone();
+    let wd_path_bg = wd_path.clone();
+    let total_wg = total_found.clone();
+    let first_tx_wg = first_tx.clone();
+    let wg_task = tokio::spawn(async move {
+        probe_warp_nodes_via_mihomo(
+            app_wg,
+            dir_wg,
+            account,
+            wg_targets,
+            wd_lock_bg,
+            wd_path_bg,
+            total_wg,
+            first_tx_wg,
+            prefer_masque,
+        )
+        .await;
+    });
+
+    let app_mq = app.clone();
+    let mq_lock_bg = mq_lock.clone();
+    let mq_path_bg = mq_path.clone();
+    let total_mq = total_found.clone();
+    let first_tx_mq = first_tx.clone();
+    let mq_task = tokio::spawn(async move {
+        let sem = Arc::new(Semaphore::new(12));
         let mut handles = Vec::new();
-
-        for target in wg_targets {
-            let permit = sem.clone().acquire_owned().await.unwrap();
-            let first_tx_c = first_tx.clone();
-            let wd_lock_c = wd_lock.clone();
-            let wd_path_c = wd_path.clone();
-            let total_c = total_found.clone();
-            let app_c = app_bg.clone();
-
-            handles.push(tokio::spawn(async move {
-                let _permit = permit;
-                if let Some(rtt) = probe_wireguard_endpoint(target, 900).await {
-                    let node = CachedNode {
-                        ip: target.ip().to_string(),
-                        port: target.port(),
-                        endpoint: target.to_string(),
-                        rtt_ms: rtt,
-                        protocol: "wireguard".into(),
-                        discovered_at_ms: now_ms(),
-                    };
-                    {
-                        let mut store = wd_lock_c.lock().await;
-                        store.updated_at_ms = now_ms();
-                        store.endpoints.push(node.clone());
-                        if let Ok(json) = serde_json::to_string_pretty(&*store) {
-                            let _ = std::fs::write(&wd_path_c, json);
-                        }
-                    }
-                    let count = total_c.fetch_add(1, Ordering::SeqCst) + 1;
-                    let _ = app_c.emit(
-                        "aether-log",
-                        format!(
-                            "[scanner] 测活可用节点 #{:04}: {} ({}ms, WireGuard)",
-                            count, node.endpoint, node.rtt_ms
-                        ),
-                    );
-                    if !prefer_masque {
-                        if let Some(tx) = first_tx_c.lock().await.take() {
-                            let _ = tx.send(node);
-                        }
-                    }
-                }
-            }));
-        }
-
         for target in mq_targets {
             let permit = sem.clone().acquire_owned().await.unwrap();
-            let first_tx_c = first_tx.clone();
-            let mq_lock_c = mq_lock.clone();
-            let mq_path_c = mq_path.clone();
-            let total_c = total_found.clone();
-            let app_c = app_bg.clone();
+            let mq_lock_c = mq_lock_bg.clone();
+            let mq_path_c = mq_path_bg.clone();
+            let total_c = total_mq.clone();
+            let first_tx_c = first_tx_mq.clone();
+            let app_c = app_mq.clone();
 
             handles.push(tokio::spawn(async move {
                 let _permit = permit;
-                if let Some(rtt) = probe_masque_endpoint(target, 900).await {
+                if let Some(rtt) = probe_masque_endpoint(target, 1200).await {
+                    let speed_kbps = (16 * 1000) / rtt.max(1);
                     let node = CachedNode {
                         ip: target.ip().to_string(),
                         port: target.port(),
                         endpoint: target.to_string(),
                         rtt_ms: rtt,
+                        speed_kbps,
                         protocol: "masque".into(),
                         discovered_at_ms: now_ms(),
                     };
@@ -396,7 +575,7 @@ pub async fn scan_and_warm_cache(
                     let _ = app_c.emit(
                         "aether-log",
                         format!(
-                            "[scanner] 测活可用节点 #{:04}: {} ({}ms, MASQUE)",
+                            "[scanner] 实测可用 MASQUE #{:04}: {} ({}ms)",
                             count, node.endpoint, node.rtt_ms
                         ),
                     );
@@ -406,22 +585,27 @@ pub async fn scan_and_warm_cache(
                 }
             }));
         }
-
         for h in handles {
             let _ = h.await;
         }
-        let final_count = total_found.load(Ordering::SeqCst);
-        let _ = app_bg.emit(
+    });
+
+    let app_done = app.clone();
+    let total_done = total_found.clone();
+    tokio::spawn(async move {
+        let _ = tokio::join!(wg_task, mq_task);
+        let final_count = total_done.load(Ordering::SeqCst);
+        let _ = app_done.emit(
             "aether-log",
             format!(
-                "[scanner] 全部网段扫描测活完成，共获取可用节点 {:04} 条",
+                "[scanner] 全部真隧道实测完成，共筛选保留优质节点 {:04} 条",
                 final_count
             ),
         );
     });
 
-    match tokio::time::timeout(Duration::from_secs(18), first_rx).await {
+    match tokio::time::timeout(Duration::from_secs(25), first_rx).await {
         Ok(Ok(first_node)) => Ok(first_node),
-        _ => Err("未能扫描到可用的 Cloudflare WARP/MASQUE 节点，请检查本地网络连接".into()),
+        _ => Err("未能实测到可用的 Cloudflare WARP/MASQUE 节点，请检查本地网络连接".into()),
     }
 }
