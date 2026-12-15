@@ -76,13 +76,35 @@ async fn connect(
         let started_ms = unix_time_ms();
         let started_mono = monotonic_ms();
         let tl_id = format!("extra-{session_token}-{started_ms}");
-        let _generation = extra_cores::start_extra_pipeline(
+        let generation = extra_cores::start_extra_pipeline(
             app.clone(),
             state.process.clone(),
             settings.clone(),
             None,
         )
         .await?;
+
+        // 验证出口 SOCKS5 通道真实出海连通性，并初始化 exit_ip 供 PING / LOCATION 实时显示
+        if let Ok(Some(probe)) = run_trace_probe(
+            &app,
+            &state.process,
+            generation,
+            &settings,
+            true,
+            "socks_https",
+            "extra_connect_validation",
+            3,
+            true,
+        )
+        .await
+        {
+            let mut cache = location_cache().lock().await;
+            if cache.exit_ip != probe.exit_ip {
+                cache.location.clear();
+                cache.retry_after = None;
+            }
+            cache.exit_ip = probe.exit_ip;
+        }
 
         if settings.connection_mode == "vpn" {
             if let Err(error) = state
