@@ -70,19 +70,23 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-fn generate_wg_private_key() -> String {
+fn generate_wg_keypair() -> (String, String) {
     let seed = format!(
-        "aethon-warp-{}-{:?}",
+        "aethon-warp-{}-{:?}-{}",
         now_ms(),
-        std::thread::current().id()
+        std::thread::current().id(),
+        std::process::id()
     );
     let mut hasher = Sha256::new();
     hasher.update(seed.as_bytes());
-    let mut key: [u8; 32] = hasher.finalize().into();
-    key[0] &= 248;
-    key[31] &= 127;
-    key[31] |= 64;
-    B64.encode(key)
+    let mut raw: [u8; 32] = hasher.finalize().into();
+    raw[0] &= 248;
+    raw[31] &= 127;
+    raw[31] |= 64;
+
+    let secret = x25519_dalek::StaticSecret::from(raw);
+    let public = x25519_dalek::PublicKey::from(&secret);
+    (B64.encode(secret.to_bytes()), B64.encode(public.as_bytes()))
 }
 
 pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<WarpAccount, String> {
@@ -103,12 +107,7 @@ pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<War
         "[warp-reg] 正在自动申请免费 Cloudflare WARP 账号凭证...",
     );
 
-    let priv_key = generate_wg_private_key();
-    let mut pub_hasher = Sha256::new();
-    pub_hasher.update(priv_key.as_bytes());
-    let mut pub_bytes: [u8; 32] = pub_hasher.finalize().into();
-    pub_bytes[31] &= 127;
-    let client_pub = B64.encode(pub_bytes);
+    let (priv_key, client_pub) = generate_wg_keypair();
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
