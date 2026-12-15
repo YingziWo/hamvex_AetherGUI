@@ -55,10 +55,7 @@ const WARP_CIDRS: &[(&str, u8)] = &[
 ];
 
 const WARP_PORTS: &[u16] = &[
-    2408, 1701, 500, 4500, 854, 859, 864, 878, 880, 890, 891, 894, 903, 908, 928, 934, 939, 942,
-    943, 945, 946, 955, 968, 987, 988, 1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1843,
-    2371, 2506, 3138, 3476, 3581, 3854, 4177, 4198, 4233, 5279, 5956, 7103, 7152, 7156, 7281,
-    7559, 8319, 8742, 8854, 8886,
+    2408, 1701, 500, 4500, 859, 894, 908, 2506, 7156, 8854,
 ];
 
 const MASQUE_PORTS: &[u16] = &[443, 2053, 2083, 2087, 2096, 8443];
@@ -412,6 +409,16 @@ async fn probe_warp_nodes_via_mihomo(
         ));
         yaml.push_str("    mtu: 1280\n");
         yaml.push_str("    udp: true\n");
+        yaml.push_str("    amnezia-option:\n");
+        yaml.push_str("      jc: 4\n");
+        yaml.push_str("      jmin: 40\n");
+        yaml.push_str("      jmax: 70\n");
+        yaml.push_str("      s1: 0\n");
+        yaml.push_str("      s2: 0\n");
+        yaml.push_str("      h1: 1\n");
+        yaml.push_str("      h2: 2\n");
+        yaml.push_str("      h3: 3\n");
+        yaml.push_str("      h4: 4\n");
     }
 
     yaml.push_str("proxy-groups:\n  - name: PROBE\n    type: select\n    proxies:\n");
