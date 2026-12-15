@@ -361,53 +361,57 @@ async fn probe_warp_nodes_via_mihomo(
     let probe_cfg_path = probe_dir.join("probe.yaml");
     let ctrl_addr = "127.0.0.1:19876";
 
-    let mut yaml = String::from(
-        "mixed-port: 0\n\
-bind-address: \"127.0.0.1\"\n\
-mode: global\n\
-log-level: warning\n\
-ipv6: false\n\
-geodata-mode: false\n\
-geo-auto-update: false\n\
-external-controller: \"127.0.0.1:19876\"\n\
-dns:\n\
-  enable: true\n\
-  ipv6: false\n\
-  enhanced-mode: normal\n\
-  default-nameserver:\n\
-    - 223.5.5.5\n\
-    - 119.29.29.29\n\
-  nameserver:\n\
-    - 223.5.5.5\n\
-    - 119.29.29.29\n\
-\n\
-proxies:\n",
-    );
+    let debug_log_path = data_dir.join(".nodecache").join("scanner_debug.log");
+    let write_step = |msg: String| {
+        let _ = app.emit("aether-log", &msg);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&debug_log_path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{msg}");
+        }
+    };
+
+    let mut yaml = String::new();
+    yaml.push_str("mixed-port: 0\n");
+    yaml.push_str("bind-address: \"127.0.0.1\"\n");
+    yaml.push_str("mode: global\n");
+    yaml.push_str("log-level: warning\n");
+    yaml.push_str("ipv6: false\n");
+    yaml.push_str("geodata-mode: false\n");
+    yaml.push_str("geo-auto-update: false\n");
+    yaml.push_str("external-controller: \"127.0.0.1:19876\"\n");
+    yaml.push_str("dns:\n");
+    yaml.push_str("  enable: true\n");
+    yaml.push_str("  ipv6: false\n");
+    yaml.push_str("  enhanced-mode: normal\n");
+    yaml.push_str("  default-nameserver:\n");
+    yaml.push_str("    - 223.5.5.5\n");
+    yaml.push_str("    - 119.29.29.29\n");
+    yaml.push_str("  nameserver:\n");
+    yaml.push_str("    - 223.5.5.5\n");
+    yaml.push_str("    - 119.29.29.29\n\n");
+    yaml.push_str("proxies:\n");
 
     let mut node_names = Vec::with_capacity(targets.len());
     for (idx, addr) in targets.iter().enumerate() {
         let name = format!("warp-{idx}");
         node_names.push((name.clone(), *addr));
+        yaml.push_str(&format!("  - name: \"{name}\"\n"));
+        yaml.push_str("    type: wireguard\n");
+        yaml.push_str(&format!("    server: \"{}\"\n", addr.ip()));
+        yaml.push_str(&format!("    port: {}\n", addr.port()));
+        yaml.push_str(&format!("    ip: \"{}\"\n", account.ipv4));
+        yaml.push_str(&format!("    private-key: \"{}\"\n", account.private_key));
+        yaml.push_str(&format!("    public-key: \"{}\"\n", account.public_key));
         yaml.push_str(&format!(
-            "  - name: \"{name}\"\n\
-    type: wireguard\n\
-    server: \"{}\"\n\
-    port: {}\n\
-    ip: \"{}\"\n\
-    private-key: \"{}\"\n\
-    public-key: \"{}\"\n\
-    reserved: [{}, {}, {}]\n\
-    mtu: 1280\n\
-    udp: true\n",
-            addr.ip(),
-            addr.port(),
-            account.ipv4,
-            account.private_key,
-            account.public_key,
-            account.reserved[0],
-            account.reserved[1],
-            account.reserved[2],
+            "    reserved: [{}, {}, {}]\n",
+            account.reserved[0], account.reserved[1], account.reserved[2]
         ));
+        yaml.push_str("    mtu: 1280\n");
+        yaml.push_str("    udp: true\n");
     }
 
     yaml.push_str("proxy-groups:\n  - name: PROBE\n    type: select\n    proxies:\n");
@@ -416,13 +420,13 @@ proxies:\n",
     }
 
     if let Err(e) = std::fs::write(&probe_cfg_path, yaml) {
-        let _ = app.emit("aether-log", format!("[scanner-step] 写入 probe.yaml 失败: {e}"));
+        write_step(format!("[scanner-step] 写入 probe.yaml 失败: {e}"));
         return;
     }
-    let _ = app.emit(
-        "aether-log",
-        format!("[scanner-step] 1/4 已生成 {} 个 WARP 候选测活配置，正在拉起测活核心...", node_names.len()),
-    );
+    write_step(format!(
+        "[scanner-step] 1/4 已生成 {} 个 WARP 候选测活配置，正在拉起测活核心...",
+        node_names.len()
+    ));
 
     let mut cmd = Command::new(&mihomo_bin);
     cmd.args([
@@ -470,20 +474,7 @@ proxies:\n",
         let _ = child.kill().await;
         return;
     }
-    let debug_log_path = data_dir.join(".nodecache").join("scanner_debug.log");
-    let log_step = |msg: String| {
-        let _ = app.emit("aether-log", &msg);
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&debug_log_path)
-        {
-            use std::io::Write;
-            let _ = writeln!(f, "{msg}");
-        }
-    };
-
-    log_step("[scanner-step] 2/4 测活控制器 127.0.0.1:19876 已就绪，开始真隧道并发实测...".into());
+    write_step("[scanner-step] 2/4 测活控制器 127.0.0.1:19876 已就绪，开始真隧道并发实测...".into());
 
     let http_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
