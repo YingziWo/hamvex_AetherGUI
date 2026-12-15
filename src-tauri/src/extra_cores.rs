@@ -10,11 +10,84 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+pub struct NodeCacheStore {
+    pub version: u32,
+    pub protocol_type: String,
+    pub updated_at_ms: u64,
+    pub endpoints: Vec<serde_json::Value>,
+}
+
+/// 在 AppData 目录下初始化 .nodecache 目录及 firestepwd.json / firestepmq.json 缓存文件
+pub fn ensure_nodecache_files(app: &AppHandle, data_dir: &Path) -> Result<(usize, usize), String> {
+    let cache_dir = data_dir.join(".nodecache");
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("无法创建 .nodecache 缓存目录: {e}"))?;
+
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+
+    let wd_path = cache_dir.join("firestepwd.json");
+    let wd_count = if !wd_path.exists() {
+        let init_wd = NodeCacheStore {
+            version: 1,
+            protocol_type: "wireguard".into(),
+            updated_at_ms: now_ms,
+            endpoints: Vec::new(),
+        };
+        let json = serde_json::to_string_pretty(&init_wd).map_err(|e| e.to_string())?;
+        std::fs::write(&wd_path, json)
+            .map_err(|e| format!("初始化 firestepwd.json 失败: {e}"))?;
+        0
+    } else {
+        std::fs::read_to_string(&wd_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<NodeCacheStore>(&s).ok())
+            .map(|c| c.endpoints.len())
+            .unwrap_or(0)
+    };
+
+    let mq_path = cache_dir.join("firestepmq.json");
+    let mq_count = if !mq_path.exists() {
+        let init_mq = NodeCacheStore {
+            version: 1,
+            protocol_type: "masque".into(),
+            updated_at_ms: now_ms,
+            endpoints: Vec::new(),
+        };
+        let json = serde_json::to_string_pretty(&init_mq).map_err(|e| e.to_string())?;
+        std::fs::write(&mq_path, json)
+            .map_err(|e| format!("初始化 firestepmq.json 失败: {e}"))?;
+        0
+    } else {
+        std::fs::read_to_string(&mq_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<NodeCacheStore>(&s).ok())
+            .map(|c| c.endpoints.len())
+            .unwrap_or(0)
+    };
+
+    let _ = app.emit(
+        "aether-log",
+        format!(
+            "[nodecache] 缓存目录已就绪: {} (firestepwd: {:04}, firestepmq: {:04})",
+            cache_dir.display(),
+            wd_count,
+            mq_count
+        ),
+    );
+
+    Ok((wd_count, mq_count))
+}
+
 /// 判断当前协议是否需要启动 Mihomo 核心
 pub fn uses_mihomo(protocol: &str) -> bool {
     matches!(
         protocol,
-        "mihomo"
+        "smart"
+            | "mihomo"
             | "awg"
             | "wg"
             | "masque"
@@ -276,12 +349,49 @@ pub async fn start_extra_pipeline(
     chain: Option<crate::chain::ChainRuntime>,
 ) -> Result<u64, String> {
     stop_all_extra_processes().await;
-    let generation = manager.generation().await;
+    let generation = manager.bump_generation_for_extra(&settings.protocol).await;
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
 
-    let proto = settings.protocol.as_str();
     let is_zh = settings.language.starts_with("zh");
+    let scan_msg = if is_zh {
+        format!(
+            "Scanning... 正在初始化 {} 核心及 .nodecache 节点缓存",
+            settings.core_engine
+        )
+    } else {
+        format!(
+            "Scanning... Initializing {} core & .nodecache",
+            settings.core_engine
+        )
+    };
+    crate::process::emit_status(&app, "scanning", None, Some(scan_msg));
+    let _ = app.emit(
+        "aether-log",
+        format!(
+            "[extra-core] 启动引擎: {}, 协议: {}",
+            settings.core_engine, settings.protocol
+        ),
+    );
+
+    // 初始化 .nodecache 目录与 firestepwd.json / firestepmq.json
+    let (wd_count, mq_count) = ensure_nodecache_files(&app, &data_dir)?;
+    // 阶段一短暂展示蓝灯 Scanning 状态，便于观察指示灯切换反馈
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+
+    let proto = settings.protocol.as_str();
+
+    // 阶段一：Smart Connect 模式下先完成扫描缓存初始化闭环（阶段二接入真实 WARP/MASQUE 扫描器后自动拉起）
+    if proto == "smart" {
+        let _ = app.emit(
+            "aether-log",
+            format!(
+                "[smart] {} Smart Connect 阶段一初始化完成 (WD={:04}, MQ={:04})",
+                settings.core_engine, wd_count, mq_count
+            ),
+        );
+        return Ok(generation);
+    }
 
     if matches!(proto, "mihomo" | "awg" | "wg" | "masque") {
         let cfg = generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?;
