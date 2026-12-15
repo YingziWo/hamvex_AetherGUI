@@ -161,16 +161,18 @@ pub fn generate_mihomo_config(
         return Ok(config_path);
     }
 
-    // 2. AWG 模式或 AWG 级联模式（awg / awg+psiphon / awg+openvpn）
-    let awg_text = settings.awg_config.trim();
-    if awg_text.is_empty() {
-        return Err("请先粘贴 AmneziaWG (.conf) 配置内容后再连接".into());
-    }
-    let proxy_yaml = parse_awg_conf_to_mihomo_proxy(awg_text)?;
+    // 2. 若用户粘贴了手动 AWG/WG (.conf)，优先解析手动配置；否则使用内置扫描优选节点 + 自动 WARP 凭证
     let socks_port = extract_port(socks_bind, 1819);
     let http_line = match http_bind {
         Some(h) => format!("port: {}\n", extract_port(h, 1818)),
         None => String::new(),
+    };
+
+    let awg_text = settings.awg_config.trim();
+    let proxy_yaml = if !awg_text.is_empty() {
+        parse_awg_conf_to_mihomo_proxy(awg_text)?
+    } else {
+        return Err("内部错误：未传入自动扫描节点".into());
     };
 
     let generated = format!(
@@ -193,6 +195,76 @@ proxy-groups:\n\
 
     std::fs::write(&config_path, generated)
         .map_err(|e| format!("写入生成的 AWG Mihomo 配置失败: {e}"))?;
+    Ok(config_path)
+}
+
+/// 使用自动生成的 WARP 账号与扫描测活最优节点生成 Mihomo config.yaml
+pub fn generate_auto_warp_mihomo_config(
+    account: &crate::node_scanner::WarpAccount,
+    node: &crate::node_scanner::CachedNode,
+    use_amnezia_obfs: bool,
+    data_dir: &Path,
+    socks_bind: &str,
+) -> Result<PathBuf, String> {
+    let mihomo_dir = data_dir.join("mihomo");
+    std::fs::create_dir_all(&mihomo_dir)
+        .map_err(|e| format!("无法创建 Mihomo 运行目录: {e}"))?;
+    let config_path = mihomo_dir.join("config.yaml");
+    let socks_port = extract_port(socks_bind, 1819);
+
+    let amnezia_block = if use_amnezia_obfs {
+        "    amnezia-option:\n\
+      jc: 4\n\
+      jmin: 40\n\
+      jmax: 70\n\
+      s1: 0\n\
+      s2: 0\n\
+      h1: 1\n\
+      h2: 2\n\
+      h3: 3\n\
+      h4: 4\n"
+    } else {
+        ""
+    };
+
+    let generated = format!(
+        "socks-port: {socks_port}\n\
+bind-address: \"127.0.0.1\"\n\
+mode: global\n\
+log-level: info\n\
+ipv6: false\n\
+external-controller: \"127.0.0.1:19090\"\n\
+\n\
+proxies:\n\
+  - name: \"warp-auto\"\n\
+    type: wireguard\n\
+    server: \"{}\"\n\
+    port: {}\n\
+    ip: \"{}\"\n\
+    private-key: \"{}\"\n\
+    public-key: \"{}\"\n\
+    reserved: [{}, {}, {}]\n\
+    mtu: 1280\n\
+    udp: true\n\
+    remote-dns-resolve: true\n\
+{amnezia_block}\n\
+proxy-groups:\n\
+  - name: GLOBAL\n\
+    type: select\n\
+    proxies:\n\
+      - warp-auto\n",
+        node.ip,
+        node.port,
+        account.ipv4,
+        account.private_key,
+        account.public_key,
+        account.reserved[0],
+        account.reserved[1],
+        account.reserved[2],
+    );
+
+    std::fs::write(&config_path, generated)
+        .map_err(|e| format!("写入自动 WARP Mihomo 配置失败: {e}"))?;
     Ok(config_path)
 }
 /// 解析标准 WireGuard / AmneziaWG INI 格式配置为 Mihomo wireguard 节点 YAML
@@ -374,38 +446,52 @@ pub async fn start_extra_pipeline(
         ),
     );
 
-    // 初始化 .nodecache 目录与 firestepwd.json / firestepmq.json
-    let (wd_count, mq_count) = ensure_nodecache_files(&app, &data_dir)?;
-    // 阶段一短暂展示蓝灯 Scanning 状态，便于观察指示灯切换反馈
-    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-
+     let _ = ensure_nodecache_files(&app, &data_dir)?;
     let proto = settings.protocol.as_str();
 
-    // 阶段一：Smart Connect 模式下先完成扫描缓存初始化闭环（阶段二接入真实 WARP/MASQUE 扫描器后自动拉起）
-    if proto == "smart" {
-        let _ = app.emit(
-            "aether-log",
-            format!(
-                "[smart] {} Smart Connect 阶段一初始化完成 (WD={:04}, MQ={:04})",
-                settings.core_engine, wd_count, mq_count
-            ),
-        );
-        return Ok(generation);
-    }
-
-    if matches!(proto, "mihomo" | "awg" | "wg" | "masque") {
-        let cfg = generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?;
+    // 1. 直连单层模式（smart / mihomo / awg / wg / masque）
+    if matches!(proto, "smart" | "mihomo" | "awg" | "wg" | "masque") {
+        let cfg = if !settings.mihomo_config.trim().is_empty()
+            || !settings.awg_config.trim().is_empty()
+        {
+            generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?
+        } else {
+            let prefer_masque = proto == "masque";
+            let first_node =
+                crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), prefer_masque)
+                    .await?;
+            let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+            let use_amnezia = matches!(proto, "awg" | "smart");
+            generate_auto_warp_mihomo_config(
+                &account,
+                &first_node,
+                use_amnezia,
+                &data_dir,
+                &settings.socks_address,
+            )?
+        };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(&settings.socks_address, 15).await?;
         return Ok(generation);
     }
 
+    // 2. 级联 Psiphon 模式（awg+psiphon / wg+psiphon / masque+psiphon）
     if matches!(proto, "awg+psiphon" | "wg+psiphon" | "masque+psiphon") {
         let underlay = chain
             .as_ref()
             .map(|c| c.internal_socks.as_str())
             .unwrap_or("127.0.0.1:18193");
-        let cfg = generate_mihomo_config(&settings, &data_dir, underlay, None)?;
+        let cfg = if !settings.awg_config.trim().is_empty() {
+            generate_mihomo_config(&settings, &data_dir, underlay, None)?
+        } else {
+            let prefer_masque = proto.starts_with("masque");
+            let first_node =
+                crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), prefer_masque)
+                    .await?;
+            let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+            let use_amnezia = proto.starts_with("awg");
+            generate_auto_warp_mihomo_config(&account, &first_node, use_amnezia, &data_dir, underlay)?
+        };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(underlay, 15).await?;
         spawn_psiphon_over_socks(&app, &settings, &data_dir, underlay).await?;
@@ -413,12 +499,23 @@ pub async fn start_extra_pipeline(
         return Ok(generation);
     }
 
+    // 3. 级联 OpenVPN / vpnGATE 模式（awg+ovpngate / wg+ovpngate / masque+ovpngate）
     if matches!(proto, "awg+openvpn" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate") {
         let underlay = chain
             .as_ref()
             .map(|c| c.internal_socks.as_str())
             .unwrap_or("127.0.0.1:18193");
-        let cfg = generate_mihomo_config(&settings, &data_dir, underlay, None)?;
+        let cfg = if !settings.awg_config.trim().is_empty() {
+            generate_mihomo_config(&settings, &data_dir, underlay, None)?
+        } else {
+            let prefer_masque = proto.starts_with("masque");
+            let first_node =
+                crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), prefer_masque)
+                    .await?;
+            let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+            let use_amnezia = proto.starts_with("awg");
+            generate_auto_warp_mihomo_config(&account, &first_node, use_amnezia, &data_dir, underlay)?
+        };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(underlay, 15).await?;
         let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, Some(underlay))?;
