@@ -233,7 +233,9 @@ bind-address: \"127.0.0.1\"\n\
 mode: global\n\
 log-level: info\n\
 ipv6: false\n\
-external-controller: \"127.0.0.1:19090\"\n\
+geodata-mode: false\n\
+geo-auto-update: false\n\
+external-controller: \"\"\n\
 \n\
 proxies:\n\
   - name: \"warp-auto\"\n\
