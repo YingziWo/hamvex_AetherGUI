@@ -1125,7 +1125,7 @@ fn persist_pre_xray_timeline(timeline_id: &str, line: &serde_json::Value) {
         return;
     };
     let mut path = PathBuf::from(local);
-    path.push("io.github.hamvex.aether-gui");
+    path.push("io.github.hamvex.aether-gui-multilang");
     path.push("routing");
     if fs::create_dir_all(&path).is_err() {
         return;
@@ -2224,15 +2224,20 @@ async fn daily_time(
 async fn traffic_totals(
     state: tauri::State<'_, AppState>,
 ) -> Result<TrafficTotals, String> {
-    // The core's own cumulative listener counters (parsed from its `[=] up/down` stats
-    // lines) are the authoritative user-facing totals: they are real relayed bytes and
-    // exist in BOTH connection modes. TUN interface counters are reported alongside as a
-    // VPN-mode cross-check; the UI consumes the core numbers.
     let core = state.process.core_stats().await;
     let tun = state.routing.traffic_totals().await.ok();
+    let (uploaded, downloaded) = if core.uploaded == 0 && core.downloaded == 0 {
+        if let Some(ref t) = tun {
+            (t.uploaded, t.downloaded)
+        } else {
+            (0, 0)
+        }
+    } else {
+        (core.uploaded, core.downloaded)
+    };
     Ok(TrafficTotals {
-        uploaded: core.uploaded,
-        downloaded: core.downloaded,
+        uploaded,
+        downloaded,
         tun_uploaded: tun.as_ref().map(|totals| totals.uploaded),
         tun_downloaded: tun.as_ref().map(|totals| totals.downloaded),
     })
