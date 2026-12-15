@@ -213,7 +213,7 @@ pub fn generate_auto_warp_mihomo_config(
     let socks_port = extract_port(socks_bind, 1819);
 
     let mut generated = String::new();
-    generated.push_str(&format!("mixed-port: {socks_port}\n"));
+    generated.push_str(&format!("socks-port: {socks_port}\n"));
     generated.push_str("bind-address: \"127.0.0.1\"\n");
     generated.push_str("allow-lan: false\n");
     generated.push_str("mode: global\n");
@@ -471,18 +471,13 @@ pub async fn start_extra_pipeline(
                 let _ = app.emit(
                     "aether-log",
                     format!(
-                        "[smart-443] 正在通过 443 穿透通道 ({}) 建立主出口...",
-                        first_node.endpoint
+                        "[smart-443] 正在通过 443 穿透通道 ({}) 直接拉起出口 ({})...",
+                        first_node.endpoint, settings.socks_address
                     ),
                 );
-                spawn_psiphon_direct(&app, &settings, &data_dir, "127.0.0.1:18194").await?;
-                wait_port_open("127.0.0.1:18194", 60).await?;
-                generate_socks_upstream_mihomo_config(
-                    "127.0.0.1",
-                    18194,
-                    &data_dir,
-                    &settings.socks_address,
-                )?
+                spawn_psiphon_direct(&app, &settings, &data_dir, &settings.socks_address).await?;
+                wait_port_open(&settings.socks_address, 60).await?;
+                return Ok(generation);
             } else {
                 let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
                 let use_amnezia = proto == "awg";
