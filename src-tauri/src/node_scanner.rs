@@ -365,7 +365,7 @@ async fn probe_warp_nodes_via_mihomo(
         "mixed-port: 0\n\
 bind-address: \"127.0.0.1\"\n\
 mode: global\n\
-log-level: silent\n\
+log-level: warning\n\
 ipv6: false\n\
 geodata-mode: false\n\
 geo-auto-update: false\n\
@@ -373,9 +373,13 @@ external-controller: \"127.0.0.1:19876\"\n\
 dns:\n\
   enable: true\n\
   ipv6: false\n\
+  enhanced-mode: normal\n\
+  default-nameserver:\n\
+    - 223.5.5.5\n\
+    - 119.29.29.29\n\
   nameserver:\n\
-    - 1.1.1.1\n\
-    - 8.8.8.8\n\
+    - 223.5.5.5\n\
+    - 119.29.29.29\n\
 \n\
 proxies:\n",
     );
@@ -394,8 +398,7 @@ proxies:\n",
     public-key: \"{}\"\n\
     reserved: [{}, {}, {}]\n\
     mtu: 1280\n\
-    udp: true\n\
-    remote-dns-resolve: true\n",
+    udp: true\n",
             addr.ip(),
             addr.port(),
             account.ipv4,
@@ -412,9 +415,14 @@ proxies:\n",
         yaml.push_str(&format!("      - {name}\n"));
     }
 
-    if std::fs::write(&probe_cfg_path, yaml).is_err() {
+    if let Err(e) = std::fs::write(&probe_cfg_path, yaml) {
+        let _ = app.emit("aether-log", format!("[scanner-step] 写入 probe.yaml 失败: {e}"));
         return;
     }
+    let _ = app.emit(
+        "aether-log",
+        format!("[scanner-step] 1/4 已生成 {} 个 WARP 候选测活配置，正在拉起测活核心...", node_names.len()),
+    );
 
     let mut cmd = Command::new(&mihomo_bin);
     cmd.args([
@@ -424,19 +432,33 @@ proxies:\n",
         &probe_cfg_path.to_string_lossy(),
     ])
     .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
     .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
 
-    let Ok(mut child) = cmd.spawn() else {
-        let _ = app.emit("aether-log", "[scanner] 测活引擎启动失败");
-        return;
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = app.emit("aether-log", format!("[scanner-step] 启动测活 mihomo 失败: {e}"));
+            return;
+        }
     };
 
+    if let Some(stderr) = child.stderr.take() {
+        let app_err = app.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let _ = app_err.emit("aether-log", format!("[probe-mihomo-err] {line}"));
+            }
+        });
+    }
+
     let mut ctrl_ready = false;
-    for _ in 0..25 {
+    for _ in 0..30 {
         if tokio::net::TcpStream::connect(ctrl_addr).await.is_ok() {
             ctrl_ready = true;
             break;
@@ -444,18 +466,21 @@ proxies:\n",
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
     if !ctrl_ready {
+        let _ = app.emit("aether-log", "[scanner-step] 2/4 测活控制器 127.0.0.1:19876 未就绪，终止测活");
         let _ = child.kill().await;
         return;
     }
+    let _ = app.emit("aether-log", "[scanner-step] 2/4 测活控制器 127.0.0.1:19876 已就绪，开始真隧道并发实测...");
 
     let http_client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(5))
         .no_proxy()
         .build()
         .unwrap_or_default();
 
     let sem = Arc::new(Semaphore::new(10));
     let mut handles = Vec::new();
+    let sample_logged = Arc::new(AtomicUsize::new(0));
 
     for (name, addr) in node_names {
         let permit = sem.clone().acquire_owned().await.unwrap();
@@ -465,28 +490,37 @@ proxies:\n",
         let total_c = total_found.clone();
         let first_tx_c = first_tx.clone();
         let app_c = app.clone();
+        let sample_c = sample_logged.clone();
 
         handles.push(tokio::spawn(async move {
             let _permit = permit;
-            // 第一关：真实 WireGuard 加密隧道端到端 204 延迟测活
             let probe_204 = format!("https://{}{}/generate_204", "www.gstat", "ic.com");
             let delay_url = format!(
-                "http://{ctrl_addr}/proxies/{name}/delay?timeout=2800&url={probe_204}"
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3000&url={probe_204}"
             );
-            let Ok(resp) = client.get(&delay_url).send().await else {
-                return;
+            let resp = match client.get(&delay_url).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    if sample_c.fetch_add(1, Ordering::SeqCst) < 3 {
+                        let _ = app_c.emit("aether-log", format!("[scanner-step] 样本 {name} 请求异常: {e}"));
+                    }
+                    return;
+                }
             };
-            let Ok(val) = resp.json::<serde_json::Value>().await else {
-                return;
+            let val = match resp.json::<serde_json::Value>().await {
+                Ok(v) => v,
+                Err(_) => return,
             };
             let Some(rtt) = val["delay"].as_u64() else {
+                if sample_c.fetch_add(1, Ordering::SeqCst) < 3 {
+                    let _ = app_c.emit("aether-log", format!("[scanner-step] 样本 {name} 未通过: {val}"));
+                }
                 return;
             };
             if rtt == 0 {
                 return;
             }
 
-            // 第二关：真实负载下载吞吐验证（防止只能握手但下载断流的瘸腿节点）
             let dl_started = Instant::now();
             let probe_trace = format!("https://{}{}/cdn-cgi/trace", "www.cloud", "flare.com");
             let dl_url = format!(
@@ -543,6 +577,7 @@ proxies:\n",
             }
         }));
     }
+
 
     for h in handles {
         let _ = h.await;
