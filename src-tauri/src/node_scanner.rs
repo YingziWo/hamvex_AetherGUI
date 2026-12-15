@@ -291,12 +291,13 @@ async fn bootstrap_warp_account_via_masque(
         .map_err(|e| format!("生成引导注册环境失败: {e}"))?;
 
     let mut cmd = Command::new(&core_bin);
-    cmd.env_clear()
+    cmd.current_dir(&boot_dir)
+        .env_clear()
         .envs(std::env::vars_os())
         .envs(boot_env)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
@@ -304,6 +305,27 @@ async fn bootstrap_warp_account_via_masque(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动内置注册器失败: {e}"))?;
+
+    if let Some(stderr) = child.stderr.take() {
+        let app_err = app.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let _ = app_err.emit("aether-log", format!("[warp-reg-err] {line}"));
+            }
+        });
+    }
+    if let Some(stdout) = child.stdout.take() {
+        let app_out = app.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let mut lines = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let _ = app_out.emit("aether-log", format!("[warp-reg-out] {line}"));
+            }
+        });
+    }
 
     let mut parsed_account = None;
     for _ in 0..60 {
@@ -318,11 +340,19 @@ async fn bootstrap_warp_account_via_masque(
         if parsed_account.is_some() {
             break;
         }
+        if let Ok(Some(status)) = child.try_wait() {
+            let _ = app.emit(
+                "aether-log",
+                format!("[warp-reg] 内置注册器退出 ({status})"),
+            );
+            break;
+        }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 
     let _ = child.kill().await;
     let _ = child.wait().await;
+
 
     let account = parsed_account
         .ok_or_else(|| "内置注册器未能在 15 秒内生成有效 WARP 凭证".to_string())?;
