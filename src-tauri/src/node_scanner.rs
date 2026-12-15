@@ -49,10 +49,17 @@ const WARP_CIDRS: &[(&str, u8)] = &[
     ("162.159.193.0", 24),
     ("162.159.195.0", 24),
     ("162.159.204.0", 24),
+    ("162.159.205.0", 24),
+    ("162.159.206.0", 24),
+    ("162.159.207.0", 24),
     ("188.114.96.0", 24),
     ("188.114.97.0", 24),
     ("188.114.98.0", 24),
     ("188.114.99.0", 24),
+    ("188.114.100.0", 24),
+    ("188.114.101.0", 24),
+    ("188.114.102.0", 24),
+    ("188.114.103.0", 24),
 ];
 
 /// Cloudflare WARP 常用穿透端口（含标准 2408 与高频抗封锁端口）
@@ -222,28 +229,36 @@ fn build_candidate_targets(is_masque: bool, max_candidates: usize) -> Vec<Socket
     targets
 }
 
-/// xehn 风格真实 WireGuard UDP 握手探测（发送标准 148 字节 Handshake Initiation 包并验证真实回包）
+/// xehn 风格真实 WireGuard UDP 握手探测（错峰发包防丢包 + 双次探测验证真实回包）
 async fn probe_wireguard_endpoint(target: SocketAddrV4, timeout_ms: u64) -> Option<u64> {
+    tokio::time::sleep(Duration::from_millis((target.port() % 12) as u64)).await;
     let socket = UdpSocket::bind("0.0.0.0:0").await.ok()?;
     socket.connect(SocketAddr::V4(target)).await.ok()?;
 
     let mut pkt = [0u8; 148];
     pkt[0] = 0x01;
     let mut hasher = Sha256::new();
-    hasher.update(format!("{}-{}", target, now_ms()).as_bytes());
+    hasher.update(format!("wg-probe-{}-{}", target, now_ms()).as_bytes());
     let digest = hasher.finalize();
-    pkt[4..36].copy_from_slice(&digest[..32]);
-    pkt[36..68].copy_from_slice(&digest[..32]);
+    // Sender Index (4 bytes) + Ephemeral Public Key (32 bytes) + Encrypted Static/Timestamp + MAC1
+    pkt[4..8].copy_from_slice(&digest[0..4]);
+    pkt[8..40].copy_from_slice(&digest[0..32]);
+    pkt[40..72].copy_from_slice(&digest[0..32]);
+    pkt[116..132].copy_from_slice(&digest[16..32]);
 
-    let started = Instant::now();
-    socket.send(&pkt).await.ok()?;
-
-    let mut buf = [0u8; 256];
-    let recv_res = tokio::time::timeout(Duration::from_millis(timeout_ms), socket.recv(&mut buf)).await;
-    if let Ok(Ok(len)) = recv_res {
-        let rtt = started.elapsed().as_millis().max(1) as u64;
-        if len >= 32 && matches!(buf[0], 0x02 | 0x03 | 0x04) {
-            return Some(rtt);
+    for _attempt in 0..2 {
+        let started = Instant::now();
+        if socket.send(&pkt).await.is_err() {
+            continue;
+        }
+        let mut buf = [0u8; 256];
+        let recv_res =
+            tokio::time::timeout(Duration::from_millis(timeout_ms), socket.recv(&mut buf)).await;
+        if let Ok(Ok(len)) = recv_res {
+            let rtt = started.elapsed().as_millis().max(1) as u64;
+            if len >= 32 && matches!(buf[0], 0x02 | 0x03 | 0x04) {
+                return Some(rtt);
+            }
         }
     }
     None
@@ -298,12 +313,12 @@ pub async fn scan_and_warm_cache(
     let mq_lock = Arc::new(Mutex::new(init_mq));
     let total_found = Arc::new(AtomicUsize::new(0));
 
-    let wg_targets = build_candidate_targets(false, 160);
-    let mq_targets = build_candidate_targets(true, 64);
+    let wg_targets = build_candidate_targets(false, 480);
+    let mq_targets = build_candidate_targets(true, 80);
 
     let app_bg = app.clone();
     tokio::spawn(async move {
-        let sem = Arc::new(Semaphore::new(32));
+        let sem = Arc::new(Semaphore::new(16));
         let mut handles = Vec::new();
 
         for target in wg_targets {
