@@ -212,72 +212,64 @@ pub fn generate_auto_warp_mihomo_config(
     let config_path = mihomo_dir.join("config.yaml");
     let socks_port = extract_port(socks_bind, 1819);
 
-    let amnezia_block = if use_amnezia_obfs {
-        "    amnezia-option:\n\
-      jc: 4\n\
-      jmin: 40\n\
-      jmax: 70\n\
-      s1: 0\n\
-      s2: 0\n\
-      h1: 1\n\
-      h2: 2\n\
-      h3: 3\n\
-      h4: 4\n"
-    } else {
-        ""
-    };
+    let mut generated = String::new();
+    generated.push_str(&format!("mixed-port: {socks_port}\n"));
+    generated.push_str("bind-address: \"127.0.0.1\"\n");
+    generated.push_str("allow-lan: false\n");
+    generated.push_str("mode: global\n");
+    generated.push_str("log-level: info\n");
+    generated.push_str("ipv6: false\n");
+    generated.push_str("geodata-mode: false\n");
+    generated.push_str("geo-auto-update: false\n");
+    generated.push_str("dns:\n");
+    generated.push_str("  enable: true\n");
+    generated.push_str("  ipv6: false\n");
+    generated.push_str("  enhanced-mode: normal\n");
+    generated.push_str("  default-nameserver:\n");
+    generated.push_str("    - 223.5.5.5\n");
+    generated.push_str("    - 119.29.29.29\n");
+    generated.push_str("  nameserver:\n");
+    generated.push_str("    - 223.5.5.5\n");
+    generated.push_str("    - 119.29.29.29\n\n");
+    generated.push_str("proxies:\n");
+    generated.push_str("  - name: \"warp-auto\"\n");
+    generated.push_str("    type: wireguard\n");
+    generated.push_str(&format!("    server: \"{}\"\n", node.ip));
+    generated.push_str(&format!("    port: {}\n", node.port));
+    generated.push_str(&format!("    ip: \"{}\"\n", account.ipv4));
+    generated.push_str(&format!("    private-key: \"{}\"\n", account.private_key));
+    generated.push_str(&format!("    public-key: \"{}\"\n", account.public_key));
+    generated.push_str(&format!(
+        "    reserved: [{}, {}, {}]\n",
+        account.reserved[0], account.reserved[1], account.reserved[2]
+    ));
+    generated.push_str("    mtu: 1280\n");
+    generated.push_str("    udp: true\n");
 
-    let generated = format!(
-        "mixed-port: {socks_port}\n\
-bind-address: \"127.0.0.1\"\n\
-allow-lan: false\n\
-mode: global\n\
-log-level: info\n\
-ipv6: false\n\
-geodata-mode: false\n\
-geo-auto-update: false\n\
-dns:\n\
-  enable: true\n\
-  ipv6: false\n\
-  enhanced-mode: normal\n\
-  default-nameserver:\n\
-    - 223.5.5.5\n\
-    - 119.29.29.29\n\
-  nameserver:\n\
-    - 223.5.5.5\n\
-    - 119.29.29.29\n\
-\n\
-proxies:\n\
-  - name: \"warp-auto\"\n\
-    type: wireguard\n\
-    server: \"{}\"\n\
-    port: {}\n\
-    ip: \"{}\"\n\
-    private-key: \"{}\"\n\
-    public-key: \"{}\"\n\
-    reserved: [{}, {}, {}]\n\
-    mtu: 1280\n\
-    udp: true\n\
-{amnezia_block}\n\
-proxy-groups:\n\
-  - name: GLOBAL\n\
-    type: select\n\
-    proxies:\n\
-      - warp-auto\n",
-        node.ip,
-        node.port,
-        account.ipv4,
-        account.private_key,
-        account.public_key,
-        account.reserved[0],
-        account.reserved[1],
-        account.reserved[2],
-    );
+    if use_amnezia_obfs {
+        generated.push_str("    amnezia-option:\n");
+        generated.push_str("      jc: 4\n");
+        generated.push_str("      jmin: 40\n");
+        generated.push_str("      jmax: 70\n");
+        generated.push_str("      s1: 0\n");
+        generated.push_str("      s2: 0\n");
+        generated.push_str("      h1: 1\n");
+        generated.push_str("      h2: 2\n");
+        generated.push_str("      h3: 3\n");
+        generated.push_str("      h4: 4\n");
+    }
+
+    generated.push_str("\nproxy-groups:\n");
+    generated.push_str("  - name: GLOBAL\n");
+    generated.push_str("    type: select\n");
+    generated.push_str("    proxies:\n");
+    generated.push_str("      - warp-auto\n");
 
     std::fs::write(&config_path, generated)
         .map_err(|e| format!("写入自动 WARP Mihomo 配置失败: {e}"))?;
     Ok(config_path)
 }
+
 /// 解析标准 WireGuard / AmneziaWG INI 格式配置为 Mihomo wireguard 节点 YAML
 fn parse_awg_conf_to_mihomo_proxy(conf: &str) -> Result<String, String> {
     let mut kv: HashMap<String, String> = HashMap::new();
