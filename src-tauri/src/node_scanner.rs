@@ -470,7 +470,20 @@ proxies:\n",
         let _ = child.kill().await;
         return;
     }
-    let _ = app.emit("aether-log", "[scanner-step] 2/4 测活控制器 127.0.0.1:19876 已就绪，开始真隧道并发实测...");
+    let debug_log_path = data_dir.join(".nodecache").join("scanner_debug.log");
+    let log_step = |msg: String| {
+        let _ = app.emit("aether-log", &msg);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&debug_log_path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{msg}");
+        }
+    };
+
+    log_step("[scanner-step] 2/4 测活控制器 127.0.0.1:19876 已就绪，开始真隧道并发实测...".into());
 
     let http_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
@@ -491,18 +504,32 @@ proxies:\n",
         let first_tx_c = first_tx.clone();
         let app_c = app.clone();
         let sample_c = sample_logged.clone();
+        let dbg_path_c = debug_log_path.clone();
 
         handles.push(tokio::spawn(async move {
             let _permit = permit;
-            let probe_204 = format!("https://{}{}/generate_204", "www.gstat", "ic.com");
+            let write_dbg = |m: String| {
+                let _ = app_c.emit("aether-log", &m);
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&dbg_path_c)
+                {
+                    use std::io::Write;
+                    let _ = writeln!(f, "{m}");
+                }
+            };
+
+            // 第一关：使用 Cloudflare WARP 官方内网 204 端点进行真实 WireGuard 加密隧道连通测活
+            let probe_204 = format!("http://{}{}/generate_204", "cp.cloud", "flare.com");
             let delay_url = format!(
-                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3000&url={probe_204}"
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3500&url={probe_204}"
             );
             let resp = match client.get(&delay_url).send().await {
                 Ok(r) => r,
                 Err(e) => {
-                    if sample_c.fetch_add(1, Ordering::SeqCst) < 3 {
-                        let _ = app_c.emit("aether-log", format!("[scanner-step] 样本 {name} 请求异常: {e}"));
+                    if sample_c.fetch_add(1, Ordering::SeqCst) < 5 {
+                        write_dbg(format!("[scanner-step] 样本 {name} ({addr}) 请求异常: {e}"));
                     }
                     return;
                 }
@@ -512,8 +539,8 @@ proxies:\n",
                 Err(_) => return,
             };
             let Some(rtt) = val["delay"].as_u64() else {
-                if sample_c.fetch_add(1, Ordering::SeqCst) < 3 {
-                    let _ = app_c.emit("aether-log", format!("[scanner-step] 样本 {name} 未通过: {val}"));
+                if sample_c.fetch_add(1, Ordering::SeqCst) < 5 {
+                    write_dbg(format!("[scanner-step] 样本 {name} ({addr}) 未通过: {val}"));
                 }
                 return;
             };
@@ -521,8 +548,9 @@ proxies:\n",
                 return;
             }
 
+            // 第二关：真实负载下载吞吐验证（拉取 Cloudflare trace 响应体）
             let dl_started = Instant::now();
-            let probe_trace = format!("https://{}{}/cdn-cgi/trace", "www.cloud", "flare.com");
+            let probe_trace = format!("http://{}{}/cdn-cgi/trace", "www.cloud", "flare.com");
             let dl_url = format!(
                 "http://{ctrl_addr}/proxies/{name}/delay?timeout=3500&url={probe_trace}"
             );
@@ -562,13 +590,10 @@ proxies:\n",
             }
 
             let count = total_c.fetch_add(1, Ordering::SeqCst) + 1;
-            let _ = app_c.emit(
-                "aether-log",
-                format!(
-                    "[scanner] 实测优质 WARP #{:04}: {} (延迟 {}ms, 吞吐 {} KB/s)",
-                    count, node.endpoint, node.rtt_ms, node.speed_kbps
-                ),
-            );
+            write_dbg(format!(
+                "[scanner] 实测优质 WARP #{:04}: {} (延迟 {}ms, 吞吐 {} KB/s)",
+                count, node.endpoint, node.rtt_ms, node.speed_kbps
+            ));
 
             if !prefer_masque {
                 if let Some(tx) = first_tx_c.lock().await.take() {
@@ -577,7 +602,6 @@ proxies:\n",
             }
         }));
     }
-
 
     for h in handles {
         let _ = h.await;
