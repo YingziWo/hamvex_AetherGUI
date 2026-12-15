@@ -959,7 +959,7 @@ fn core_candidates(resource_dir: &std::path::Path, name: &str) -> Vec<std::path:
     candidates
 }
 
-fn resolve_core_binary(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+pub fn resolve_core_binary(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(path) = std::env::var("AETHER_GUI_CORE_PATH") {
         return Ok(path.into());
     }
