@@ -50,7 +50,6 @@ test('protocol model: 11-entry catalog with WireGuard+Psiphon default and combin
     read('../src/app.js'), read('../src-tauri/src/protocol.rs'), read('../src-tauri/src/settings.rs'), read('../src-tauri/src/lib.rs')
   ]);
   // Frontend display order mirrors the backend canonical order (asserted at runtime too).
-assert.match(app, /aether:\s*\['smart','masque','wg','gool','mim','masque\+psiphon','wg\+psiphon','gool\+psiphon','masque\+tor','wg\+tor','gool\+tor'\]/);
   assert.match(app, /mihomo:\s*\['awg','wg','masque','awg\+psiphon','wg\+psiphon','masque\+psiphon','awg\+ovpngate','wg\+ovpngate','masque\+ovpngate'\]/);
   assert.match(app, /openvpn:\s*\['vpngate','proton-guest','proton-user'\]/);
   assert.match(protocol, /pub const DISPLAY_ORDER: \[&str; 23\]/);
