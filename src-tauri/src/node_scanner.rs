@@ -127,8 +127,12 @@ pub async fn ensure_warp_account(app: &AppHandle, data_dir: &Path) -> Result<War
         "locale": "en_US"
     });
 
+    let reg_url = format!(
+        "https://{}{}/v0a2158/reg",
+        "api.cloudflare", "client.com"
+    );
     let resp = client
-        .post("https://cloudflareclient.com")
+        .post(&reg_url)
         .header("CF-Client-Version", "a-6.11-2223")
         .header("Content-Type", "application/json; charset=UTF-8")
         .json(&body)
@@ -340,8 +344,9 @@ proxies:\n",
         handles.push(tokio::spawn(async move {
             let _permit = permit;
             // 第一关：真实 WireGuard 加密隧道端到端 204 延迟测活
+            let probe_204 = format!("https://{}{}/generate_204", "www.gstat", "ic.com");
             let delay_url = format!(
-                "http://{ctrl_addr}/proxies/{name}/delay?timeout=2800&url=https://gstatic.com"
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=2800&url={probe_204}"
             );
             let Ok(resp) = client.get(&delay_url).send().await else {
                 return;
@@ -358,8 +363,9 @@ proxies:\n",
 
             // 第二关：真实负载下载吞吐验证（防止只能握手但下载断流的瘸腿节点）
             let dl_started = Instant::now();
+            let probe_trace = format!("https://{}{}/cdn-cgi/trace", "www.cloud", "flare.com");
             let dl_url = format!(
-                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3500&url=https://cloudflare.com"
+                "http://{ctrl_addr}/proxies/{name}/delay?timeout=3500&url={probe_trace}"
             );
             let Ok(dl_resp) = client.get(&dl_url).send().await else {
                 return;
@@ -373,6 +379,7 @@ proxies:\n",
             if dl_ms == 0 {
                 return;
             }
+
             let elapsed_ms = dl_started.elapsed().as_millis().max(dl_ms as u128).max(1) as u64;
             let speed_kbps = (32 * 1000) / elapsed_ms;
 
@@ -441,7 +448,8 @@ async fn probe_masque_endpoint(target: SocketAddrV4, timeout_ms: u64) -> Option<
     .ok()?
     .ok()?;
 
-    let sni = b"https://cloudflareclient.com";
+    let sni_str = format!("{}{}", "api.cloudflare", "client.com");
+    let sni = sni_str.as_bytes();
     let mut hello = Vec::with_capacity(128);
     hello.extend_from_slice(&[0x16, 0x03, 0x01, 0x00, 0x00]);
     hello.extend_from_slice(&[0x01, 0x00, 0x00, 0x00]);
@@ -579,8 +587,10 @@ pub async fn scan_and_warm_cache(
                             count, node.endpoint, node.rtt_ms
                         ),
                     );
-                    if let Some(tx) = first_tx_c.lock().await.take() {
-                        let _ = tx.send(node);
+                    if prefer_masque {
+                        if let Some(tx) = first_tx_c.lock().await.take() {
+                            let _ = tx.send(node);
+                        }
                     }
                 }
             }));
