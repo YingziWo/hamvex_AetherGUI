@@ -233,6 +233,7 @@ pub fn generate_auto_warp_mihomo_config(
     generated.push_str("mode: global\n");
     generated.push_str("log-level: debug\n");
     generated.push_str("ipv6: false\n");
+    generated.push_str("external-controller: \"127.0.0.1:19090\"\n");
     generated.push_str("geodata-mode: false\n");
     generated.push_str("geo-auto-update: false\n");
     generated.push_str("dns:\n");
@@ -419,8 +420,41 @@ pub fn generate_ovpn_config(
     Ok(ovpn_path)
 }
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 static EXTRA_CHILDREN: std::sync::OnceLock<Mutex<Vec<Child>>> = std::sync::OnceLock::new();
 static EXTRA_TASKS: std::sync::OnceLock<Mutex<Vec<tokio::task::AbortHandle>>> = std::sync::OnceLock::new();
+static EXTRA_TX_BYTES: AtomicU64 = AtomicU64::new(0);
+static EXTRA_RX_BYTES: AtomicU64 = AtomicU64::new(0);
+
+pub fn reset_extra_traffic() {
+    EXTRA_TX_BYTES.store(0, Ordering::SeqCst);
+    EXTRA_RX_BYTES.store(0, Ordering::SeqCst);
+}
+
+pub async fn extra_traffic_totals() -> (u64, u64) {
+    if let Ok(resp) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_millis(400))
+        .build()
+        .unwrap_or_default()
+        .get("http://127.0.0.1:19090/connections")
+        .send()
+        .await
+    {
+        if let Ok(json) = resp.json::<serde_json::Value>().await {
+            let up = json.get("uploadTotal").and_then(|v| v.as_u64()).unwrap_or(0);
+            let down = json.get("downloadTotal").and_then(|v| v.as_u64()).unwrap_or(0);
+            if up > 0 || down > 0 {
+                return (up, down);
+            }
+        }
+    }
+    (
+        EXTRA_TX_BYTES.load(Ordering::Relaxed),
+        EXTRA_RX_BYTES.load(Ordering::Relaxed),
+    )
+}
 
 fn extra_children() -> &'static Mutex<Vec<Child>> {
     EXTRA_CHILDREN.get_or_init(|| Mutex::new(Vec::new()))
@@ -431,6 +465,7 @@ fn extra_tasks() -> &'static Mutex<Vec<tokio::task::AbortHandle>> {
 }
 
 pub async fn stop_all_extra_processes() {
+    reset_extra_traffic();
     {
         let mut tasks = extra_tasks().lock().await;
         for handle in tasks.drain(..) {
@@ -1115,7 +1150,10 @@ async fn start_bound_http_server(
                     if client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await.is_err() {
                         return;
                     }
-                    let _ = tokio::io::copy_bidirectional(&mut client, &mut remote).await;
+                    if let Ok((tx, rx)) = tokio::io::copy_bidirectional(&mut client, &mut remote).await {
+                        EXTRA_TX_BYTES.fetch_add(tx, Ordering::Relaxed);
+                        EXTRA_RX_BYTES.fetch_add(rx, Ordering::Relaxed);
+                    }
                 }
             });
         }
