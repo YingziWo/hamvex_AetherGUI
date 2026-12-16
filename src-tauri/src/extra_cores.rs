@@ -137,20 +137,25 @@ pub fn generate_mihomo_config(
         if let Some(http) = http_bind {
             final_yaml.push_str(&format!("port: {}\n", extract_port(http, 1818)));
         }
-        final_yaml.push_str("bind-address: \"127.0.0.1\"\n");
-        final_yaml.push_str("mode: rule\n");
-        final_yaml.push_str("log-level: info\n");
-        final_yaml.push_str("ipv6: false\n");
-        final_yaml.push_str("external-controller: \"127.0.0.1:19090\"\n\n");
-        for line in raw_yaml.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("port:")
-                || trimmed.starts_with("socks-port:")
-                || trimmed.starts_with("mixed-port:")
-                || trimmed.starts_with("redir-port:")
-                || trimmed.starts_with("tproxy-port:")
-                || trimmed.starts_with("external-controller:")
-            {
+    final_yaml.push_str("bind-address: \"127.0.0.1\"\n");
+    if let Some(iface) = detect_physical_interface() {
+        final_yaml.push_str(&format!("interface-name: \"{}\"\n", iface.replace('"', "\\\"")));
+    }
+    final_yaml.push_str("mode: rule\n");
+    final_yaml.push_str("log-level: info\n");
+    final_yaml.push_str("ipv6: false\n");
+    final_yaml.push_str("external-controller: \"127.0.0.1:19090\"\n\n");
+    for line in raw_yaml.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("port:")
+            || trimmed.starts_with("socks-port:")
+            || trimmed.starts_with("mixed-port:")
+            || trimmed.starts_with("redir-port:")
+            || trimmed.starts_with("tproxy-port:")
+            || trimmed.starts_with("external-controller:")
+            || trimmed.starts_with("interface-name:")
+        {
+
                 continue;
             }
             final_yaml.push_str(line);
@@ -175,9 +180,13 @@ pub fn generate_mihomo_config(
         return Err("内部错误：未传入自动扫描节点".into());
     };
 
+    let iface_line = detect_physical_interface()
+        .map(|iface| format!("interface-name: \"{}\"\n", iface.replace('"', "\\\"")))
+        .unwrap_or_default();
     let generated = format!(
         "socks-port: {socks_port}\n\
 {http_line}\
+{iface_line}\
 bind-address: \"127.0.0.1\"\n\
 mode: global\n\
 log-level: info\n\
@@ -215,6 +224,9 @@ pub fn generate_auto_warp_mihomo_config(
     let mut generated = String::new();
     generated.push_str(&format!("socks-port: {socks_port}\n"));
     generated.push_str("bind-address: \"127.0.0.1\"\n");
+    if let Some(iface) = detect_physical_interface() {
+        generated.push_str(&format!("interface-name: \"{}\"\n", iface.replace('"', "\\\"")));
+    }
     generated.push_str("allow-lan: false\n");
     generated.push_str("mode: global\n");
     generated.push_str("log-level: debug\n");
@@ -406,16 +418,34 @@ pub fn generate_ovpn_config(
 }
 
 static EXTRA_CHILDREN: std::sync::OnceLock<Mutex<Vec<Child>>> = std::sync::OnceLock::new();
+static EXTRA_TASKS: std::sync::OnceLock<Mutex<Vec<tokio::task::AbortHandle>>> = std::sync::OnceLock::new();
 
 fn extra_children() -> &'static Mutex<Vec<Child>> {
     EXTRA_CHILDREN.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+fn extra_tasks() -> &'static Mutex<Vec<tokio::task::AbortHandle>> {
+    EXTRA_TASKS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
 pub async fn stop_all_extra_processes() {
-    let mut guard = extra_children().lock().await;
-    for mut child in guard.drain(..) {
-        let _ = child.kill().await;
-        let _ = child.wait().await;
+    {
+        let mut tasks = extra_tasks().lock().await;
+        for handle in tasks.drain(..) {
+            handle.abort();
+        }
+    }
+    let had_children = {
+        let mut guard = extra_children().lock().await;
+        let any = !guard.is_empty();
+        for mut child in guard.drain(..) {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
+        any
+    };
+    if had_children {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     }
 }
 
@@ -520,6 +550,7 @@ pub async fn start_extra_pipeline(
         wait_port_open(underlay, 15).await?;
         spawn_psiphon_over_socks(&app, &settings, &data_dir, underlay).await?;
         wait_port_open(crate::protocol::PSIPHON_SOCKS, 90).await?;
+        spawn_tcp_port_bridge(&settings.socks_address, crate::protocol::PSIPHON_SOCKS).await?;
         return Ok(generation);
     }
 
@@ -550,6 +581,8 @@ pub async fn start_extra_pipeline(
             crate::protocol::OPENVPN_HTTP,
         )
         .await?;
+        wait_port_open(crate::protocol::OPENVPN_SOCKS, 60).await?;
+        spawn_tcp_port_bridge(&settings.socks_address, crate::protocol::OPENVPN_SOCKS).await?;
         return Ok(generation);
     }
 
@@ -754,10 +787,11 @@ async fn start_bound_socks5_server(
     let listener = TcpListener::bind(listen_addr)
         .await
         .map_err(|e| format!("绑定 OpenVPN SOCKS5 端口失败: {e}"))?;
-    tokio::spawn(async move {
-        while let Ok((mut client, _)) = listener.accept().await {
-            tokio::spawn(async move {
-                let mut header = [0u8; 2];
+     let handle = tokio::spawn(async move {
+           while let Ok((mut client, _)) = listener.accept().await {
+                  tokio::spawn(async move {
+                         let mut header = [0u8; 2];
+
                 if client.read_exact(&mut header).await.is_err() || header[0] != 5 {
                     return;
                 }
@@ -845,7 +879,9 @@ async fn start_bound_socks5_server(
                 let _ = tokio::io::copy_bidirectional(&mut client, &mut remote).await;
             });
         }
-    });
+    })
+    .abort_handle();
+    extra_tasks().lock().await.push(handle);
     Ok(())
 }
 
@@ -983,4 +1019,57 @@ where
         }
     });
 }
+fn detect_physical_interface() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{
+            GetBestInterface, GetIfEntry2, MIB_IF_ROW2,
+        };
+        let mut interface_index = 0u32;
+        let result =
+            unsafe { GetBestInterface(u32::from_ne_bytes([1, 1, 1, 1]), &mut interface_index) };
+        if result != 0 || interface_index == 0 {
+            return None;
+        }
+        let mut row: MIB_IF_ROW2 = unsafe { std::mem::zeroed() };
+        row.InterfaceIndex = interface_index;
+        if unsafe { GetIfEntry2(&mut row) } != 0 {
+            return None;
+        }
+        let alias = String::from_utf16_lossy(
+            &row.Alias
+                .iter()
+                .copied()
+                .take_while(|unit| *unit != 0)
+                .collect::<Vec<_>>(),
+        );
+        if alias.is_empty() || alias.starts_with("AethonTun-") || alias == "FirsthamAether" {
+            return None;
+        }
+        Some(alias)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
 
+async fn spawn_tcp_port_bridge(listen_addr: &str, target_addr: &str) -> Result<(), String> {
+    let listener = TcpListener::bind(listen_addr)
+        .await
+        .map_err(|e| format!("绑定级联出口中继端口 {listen_addr} 失败: {e}"))?;
+    let target = target_addr.to_string();
+    let handle = tokio::spawn(async move {
+        while let Ok((mut inbound, _)) = listener.accept().await {
+            let dst = target.clone();
+            tokio::spawn(async move {
+                if let Ok(mut outbound) = TcpStream::connect(&dst).await {
+                    let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                }
+            });
+        }
+    })
+    .abort_handle();
+    extra_tasks().lock().await.push(handle);
+    Ok(())
+}
