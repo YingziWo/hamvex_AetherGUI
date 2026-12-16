@@ -2271,9 +2271,13 @@ async fn traffic_totals(
     let tun = state.routing.traffic_totals().await.ok();
     let (uploaded, downloaded) = if core.uploaded == 0 && core.downloaded == 0 {
         if let Some(ref t) = tun {
-            (t.uploaded, t.downloaded)
+            if t.uploaded > 0 || t.downloaded > 0 {
+                (t.uploaded, t.downloaded)
+            } else {
+                extra_cores::extra_traffic_totals().await
+            }
         } else {
-            (0, 0)
+            extra_cores::extra_traffic_totals().await
         }
     } else {
         (core.uploaded, core.downloaded)
