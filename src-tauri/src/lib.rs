@@ -157,18 +157,25 @@ async fn connect(
             }
             tracker.on_connected(&connected_time::system_clock());
         }
-        let mode_label = if settings.connection_mode == "vpn" {
-            "System-wide VPN Mode"
-        } else {
-            "SOCKS5 proxy"
-        };
-        emit_status(
-            &app,
-            "connected",
-            None,
-            Some(format!("{} ({}) {mode_label} is ready", settings.core_engine, settings.protocol).into()),
+    if settings.connection_mode == "manual" {
+        extra_cores::set_windows_system_proxy(true, protocol::PUBLIC_HTTP);
+        let _ = app.emit(
+            "aether-log",
+            format!("[sysproxy] 已自动配置 Windows 系统代理 -> {}", protocol::PUBLIC_HTTP),
         );
-        return Ok(());
+    }
+    let mode_label = if settings.connection_mode == "vpn" {
+        "System-wide VPN Mode"
+    } else {
+        "SOCKS5 proxy (System Proxy Auto)"
+    };
+    emit_status(
+        &app,
+        "connected",
+        None,
+        Some(format!("{} ({}) {mode_label} is ready", settings.core_engine, settings.protocol).into()),
+    );
+    return Ok(());
     }
 
     let stored_gool_mode = protocol::GoolMode::parse(&settings.gool_mode);
@@ -4161,6 +4168,7 @@ async fn perform_clean_exit(app: AppHandle) {
             let mut tracker = state.time_tracker.lock().await;
             tracker.on_disconnected(&connected_time::system_clock());
         }
+        extra_cores::stop_all_extra_processes().await;
         state.relays.stop().await;
         let _ = state.routing.stop(&app).await;
         let _ = state.process.stop().await;
