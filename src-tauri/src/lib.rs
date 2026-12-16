@@ -68,7 +68,11 @@ async fn connect(
     let mut settings = settings;
     settings.normalize_protocol_options();
 
+    // 每次发起新连接前，先行清理可能残留的扩展核心进程与本地端口中继，避免任何核心切换时端口占用
+    extra_cores::stop_all_extra_processes().await;
+
     // 非侵入式引擎分流：选中 Mihomo 或 OpenVPN 独立核心时，走独立生命周期，原作代码一字不动
+
     if settings.core_engine == "mihomo" || settings.core_engine == "openvpn" {
         state.relays.stop().await;
         let _ = state.process.stop().await;
