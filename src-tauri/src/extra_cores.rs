@@ -221,7 +221,9 @@ pub fn generate_auto_warp_mihomo_config(
     let config_path = mihomo_dir.join("config.yaml");
     let socks_port = extract_port(socks_bind, 1819);
 
+    let http_port = extract_port(crate::protocol::PUBLIC_HTTP, 1818);
     let mut generated = String::new();
+    generated.push_str(&format!("port: {http_port}\n"));
     generated.push_str(&format!("socks-port: {socks_port}\n"));
     generated.push_str("bind-address: \"127.0.0.1\"\n");
     if let Some(iface) = detect_physical_interface() {
@@ -498,7 +500,12 @@ pub async fn start_extra_pipeline(
             || !settings.awg_config.trim().is_empty()
         {
             append_pipeline_trace(&data_dir, "[HOP-1 配置来源] 使用用户自定义 Mihomo/AWG 配置");
-            generate_mihomo_config(&settings, &data_dir, &settings.socks_address, None)?
+            generate_mihomo_config(
+                &settings,
+                &data_dir,
+                &settings.socks_address,
+                Some(crate::protocol::PUBLIC_HTTP),
+            )?
         } else {
             let prefer_masque = proto == "masque";
             let first_node =
@@ -551,6 +558,7 @@ pub async fn start_extra_pipeline(
         spawn_psiphon_over_socks(&app, &settings, &data_dir, underlay).await?;
         wait_port_open(crate::protocol::PSIPHON_SOCKS, 90).await?;
         spawn_tcp_port_bridge(&settings.socks_address, crate::protocol::PSIPHON_SOCKS).await?;
+        spawn_tcp_port_bridge(crate::protocol::PUBLIC_HTTP, crate::protocol::PSIPHON_HTTP).await?;
         return Ok(generation);
     }
 
@@ -698,7 +706,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
     app: &AppHandle,
     ovpn_path: &Path,
     socks_bind: &str,
-    _http_bind: &str,
+    http_bind: &str,
 ) -> Result<(), String> {
     let bin = resolve_openvpn_binary(app)?;
     let bin_dir = bin.parent().unwrap_or_else(|| Path::new("."));
@@ -744,14 +752,16 @@ pub async fn spawn_openvpn_with_socks_bridge(
     extra_children().lock().await.push(child);
 
     let bind_addr = socks_bind.to_string();
+    let http_addr = http_bind.to_string();
     let app_ready = app.clone();
     tokio::spawn(async move {
         for _ in 0..120 {
             if let Some(bind_ip) = *tun_ip.lock().await {
                 if start_bound_socks5_server(&bind_addr, bind_ip).await.is_ok() {
+                    let _ = start_bound_http_server(&http_addr, bind_ip).await;
                     let _ = app_ready.emit(
                         "aether-log",
-                        format!("[openvpn] tunnel ready on {bind_ip}, SOCKS5 listening at {bind_addr}"),
+                        format!("[openvpn] tunnel ready on {bind_ip}, SOCKS5={bind_addr}, HTTP={http_addr}"),
                     );
                 }
                 break;
@@ -1065,6 +1075,47 @@ async fn spawn_tcp_port_bridge(listen_addr: &str, target_addr: &str) -> Result<(
             tokio::spawn(async move {
                 if let Ok(mut outbound) = TcpStream::connect(&dst).await {
                     let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                }
+            });
+        }
+    })
+    .abort_handle();
+    extra_tasks().lock().await.push(handle);
+    Ok(())
+}
+async fn start_bound_http_server(
+    listen_addr: &str,
+    outbound_ip: std::net::Ipv4Addr,
+) -> Result<(), String> {
+    let listener = TcpListener::bind(listen_addr)
+        .await
+        .map_err(|e| format!("绑定 OpenVPN HTTP 端口失败: {e}"))?;
+    let handle = tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 4096];
+                let Ok(n) = client.read(&mut buf).await else { return; };
+                if n == 0 { return; }
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or("");
+                let mut parts = first_line.split_whitespace();
+                let method = parts.next().unwrap_or("");
+                let target = parts.next().unwrap_or("");
+                if method.eq_ignore_ascii_case("CONNECT") {
+                    let Ok(mut addrs) = tokio::net::lookup_host(target).await else { return; };
+                    let Some(remote_addr) = addrs.find(|a| a.is_ipv4()) else { return; };
+                    let Ok(socket) = tokio::net::TcpSocket::new_v4() else { return; };
+                    if socket.bind(std::net::SocketAddr::new(std::net::IpAddr::V4(outbound_ip), 0)).is_err() {
+                        return;
+                    }
+                    let Ok(mut remote) = socket.connect(remote_addr).await else {
+                        let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
+                        return;
+                    };
+                    if client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await.is_err() {
+                        return;
+                    }
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut remote).await;
                 }
             });
         }
