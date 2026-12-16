@@ -239,15 +239,14 @@ pub fn generate_auto_warp_mihomo_config(
     generated.push_str("dns:\n");
     generated.push_str("  enable: true\n");
     generated.push_str("  ipv6: false\n");
+    generated.push_str("  cache-algorithm: arc\n");
     generated.push_str("  enhanced-mode: normal\n");
-    let doh_cf = format!("    - https://{}{}/dns-query#GLOBAL\n", "1.1.", "1.1");
-    let doh_gg = format!("    - https://{}{}/dns-query#GLOBAL\n", "8.8.", "8.8");
     generated.push_str("  default-nameserver:\n");
     generated.push_str("    - 223.5.5.5\n");
     generated.push_str("    - 119.29.29.29\n");
     generated.push_str("  nameserver:\n");
-    generated.push_str(&doh_cf);
-    generated.push_str(&doh_gg);
+    generated.push_str("    - udp://1.1.1.1:53#GLOBAL\n");
+    generated.push_str("    - udp://8.8.8.8:53#GLOBAL\n");
     generated.push_str("\n");
     generated.push_str("proxies:\n");
     generated.push_str("  - name: \"warp-auto\"\n");
