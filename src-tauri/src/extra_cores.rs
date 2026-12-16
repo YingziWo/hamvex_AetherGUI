@@ -465,6 +465,7 @@ fn extra_tasks() -> &'static Mutex<Vec<tokio::task::AbortHandle>> {
 }
 
 pub async fn stop_all_extra_processes() {
+    set_windows_system_proxy(false, "");
     reset_extra_traffic();
     {
         let mut tasks = extra_tasks().lock().await;
@@ -1161,4 +1162,52 @@ async fn start_bound_http_server(
     .abort_handle();
     extra_tasks().lock().await.push(handle);
     Ok(())
+}
+pub fn set_windows_system_proxy(enable: bool, proxy_server: &str) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "advapi32")]
+        extern "system" {
+            fn RegOpenKeyExW(h: isize, s: *const u16, o: u32, sam: u32, r: *mut isize) -> i32;
+            fn RegSetValueExW(h: isize, n: *const u16, r: u32, t: u32, d: *const u8, cb: u32) -> i32;
+            fn RegCloseKey(h: isize) -> i32;
+        }
+        #[link(name = "wininet")]
+        extern "system" {
+            fn InternetSetOptionW(h: isize, opt: u32, buf: *const std::ffi::c_void, len: u32) -> i32;
+        }
+        let to_wide = |s: &str| -> Vec<u16> {
+            std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+        };
+        let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
+        let mut hkey: isize = 0;
+        if unsafe { RegOpenKeyExW(-2147483647, subkey.as_ptr(), 0, 0x0002, &mut hkey) } != 0 {
+            return;
+        }
+        let enable_val: u32 = if enable { 1 } else { 0 };
+        let name_enable = to_wide("ProxyEnable");
+        unsafe {
+            RegSetValueExW(hkey, name_enable.as_ptr(), 0, 4, (&enable_val as *const u32).cast(), 4);
+        }
+        if enable && !proxy_server.is_empty() {
+            let name_server = to_wide("ProxyServer");
+            let val_server = to_wide(proxy_server);
+            let name_override = to_wide("ProxyOverride");
+            let val_override = to_wide("localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>");
+            unsafe {
+                RegSetValueExW(hkey, name_server.as_ptr(), 0, 1, val_server.as_ptr().cast(), (val_server.len() * 2) as u32);
+                RegSetValueExW(hkey, name_override.as_ptr(), 0, 1, val_override.as_ptr().cast(), (val_override.len() * 2) as u32);
+            }
+        }
+        unsafe {
+            RegCloseKey(hkey);
+            InternetSetOptionW(0, 39, std::ptr::null(), 0);
+            InternetSetOptionW(0, 37, std::ptr::null(), 0);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (enable, proxy_server);
+    }
 }
