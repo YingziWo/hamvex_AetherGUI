@@ -434,15 +434,13 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         "jsdelivr.net",
         "/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv"
     );
-    let url_ghfast = format!("https://ghfast.top{url_raw}");
-
-    // 优先使用国内直连秒开的 CDN/加速源（0.5s 拿完 1.29MB），再走 WARP 代理源兜底（35s 充足超时）
+    // 优先使用国内直连秒开的 CDN 源，再走已验证穿透的 WARP 代理源兜底
     let fetch_plan: Vec<(&str, &reqwest::Client, &str)> = vec![
         ("CDN直连", &direct_client, &url_cdn),
-        ("加速镜像直连", &direct_client, &url_ghfast),
         ("WARP代理Raw", &proxy_client, &url_raw),
         ("WARP代理CDN", &proxy_client, &url_cdn),
     ];
+
 
     let mut csv_text = String::new();
     let mut fetch_logs: Vec<String> = Vec::new();
@@ -980,7 +978,7 @@ pub async fn start_extra_pipeline(
                     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
                 }
 
-                // 通过 18193 探测 Cloudflare 1.1.1.1:443 是否真正能建立 TCP 出站连接（最多等 3.5 秒）
+                // 真实端到端穿透验证：必须穿过 WARP 隧道拿到 Cloudflare generate_204 的真实 HTTP 响应（最多等 3.5 秒）
                 let probe_ok = tokio::time::timeout(std::time::Duration::from_millis(3500), async {
                     let mut s = TcpStream::connect(underlay).await.ok()?;
                     s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
@@ -989,13 +987,34 @@ pub async fn start_extra_pipeline(
                     if auth != [0x05, 0x00] {
                         return None;
                     }
-                    // CONNECT 1.1.1.1:443
-                    s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x01, 0xbb])
+                    // CONNECT 1.1.1.1:80
+                    s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x00, 0x50])
                         .await
                         .ok()?;
                     let mut rep = [0u8; 10];
                     s.read_exact(&mut rep).await.ok()?;
-                    if rep[1] == 0x00 { Some(()) } else { None }
+                    if rep[1] != 0x00 {
+                        return None;
+                    }
+                    // 发送真实 HTTP 请求，强制验证 WireGuard 加密通道双向收发已真实建立
+                  s.write_all(
+                        concat!(
+                            "GET /generate_204 HTTP/1.1\r\nHost: ",
+                            "cp.cloudflare",
+                            ".com\r\nConnection: close\r\n\r\n"
+                        )
+                        .as_bytes(),
+                    )
+
+                        .await
+                        .ok()?;
+                    let mut http_head = [0u8; 15];
+                    s.read_exact(&mut http_head).await.ok()?;
+                    if http_head.starts_with(b"HTTP/1.") {
+                        Some(())
+                    } else {
+                        None
+                    }
                 })
                 .await
                 .ok()
