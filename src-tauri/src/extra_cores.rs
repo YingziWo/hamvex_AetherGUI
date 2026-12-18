@@ -695,28 +695,24 @@ async fn probe_ovpn_tunnel_via_socks5(
             return None;
         }
 
-        // 阶段二（Tunnel Verify）：发送标准 TLS 1.2 ClientHello 模拟真实 OpenVPN/SSL 隧道握手
-        // 彻底过滤“TCP端口通但TLS握手重置/黑洞”的假活节点
-        let tls_client_hello: [u8; 54] = [
-            0x16, 0x03, 0x01, 0x00, 0x2e, // TLS Record Header (Handshake, TLS 1.0, len 46)
-            0x01, 0x00, 0x00, 0x2a,       // Handshake Header (ClientHello, len 42)
-            0x03, 0x03,                   // Client Version: TLS 1.2
-            // 32 bytes Random
-            0x53, 0x43, 0x5b, 0x90, 0x9d, 0x9b, 0x72, 0x0b,
-            0xbc, 0x0c, 0xbc, 0x2b, 0x92, 0xa8, 0x48, 0x97,
-            0xcf, 0xbd, 0x39, 0x04, 0xcc, 0x16, 0x0a, 0x85,
-            0x03, 0x90, 0x9f, 0x77, 0x04, 0x33, 0xd4, 0xde,
-            0x00,                         // Session ID length = 0
-            0x00, 0x04, 0xc0, 0x2f, 0x00, 0xff, // Cipher Suites (TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256)
-            0x01, 0x00,                   // Compression Methods (null)
-            0x00, 0x00,                   // Extensions length = 0
+        // 阶段二（Tunnel Verify）：发送标准 OpenVPN TCP 控制通道握手包 (P_CONTROL_HARD_RESET_CLIENT_V2)
+        // 格式：[2字节长度=0x0018][Opcode=0x38 (P_CONTROL_HARD_RESET_CLIENT_V2, key_id=0)][8字节SessionID][1字节ACK数=0][4字节PacketID=0] = 16字节? 标准为14字节载荷+2字节长度=16字节
+        let ovpn_hard_reset_client: [u8; 16] = [
+            0x00, 0x0e,                                     // TCP 帧长度: 14 字节
+            0x38,                                           // Opcode (7 << 3 = 0x38: P_CONTROL_HARD_RESET_CLIENT_V2) | key_id=0
+            0x51, 0x82, 0x93, 0xa4, 0xb5, 0xc6, 0xd7, 0xe8, // 8 字节客户端随机 Session ID
+            0x00,                                           // packet_id_array_len = 0
+            0x00, 0x00, 0x00, 0x00,                         // message_packet_id = 0
         ];
-        s.write_all(&tls_client_hello).await.ok()?;
+        s.write_all(&ovpn_hard_reset_client).await.ok()?;
 
-        // 读取服务端返回的 TLS Record 头，合法的 OpenVPN/SSL 服务器必回传 0x16 (Handshake) + 0x03 (TLS major)
-        let mut tls_resp = [0u8; 3];
-        s.read_exact(&mut tls_resp).await.ok()?;
-        if tls_resp[0] == 0x16 && tls_resp[1] == 0x03 {
+        // 读取服务端返回的 OpenVPN TCP 控制帧头（前 3 字节：[2字节长度][1字节Opcode]）
+        // 合法的 OpenVPN 服务器必回传 P_CONTROL_HARD_RESET_SERVER_V2 (Opcode 8 << 3 = 0x40)
+        let mut ovpn_resp = [0u8; 3];
+        s.read_exact(&mut ovpn_resp).await.ok()?;
+        let pkt_len = u16::from_be_bytes([ovpn_resp[0], ovpn_resp[1]]);
+        let opcode = ovpn_resp[2] >> 3;
+        if (14..=1500).contains(&pkt_len) && (opcode == 8 || opcode == 4) {
             Some(())
         } else {
             None
