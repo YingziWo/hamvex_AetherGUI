@@ -62,7 +62,46 @@ try {
     $sourceBinDir = $ovpnBinFolder.DirectoryName
     Copy-Item -Path "$sourceBinDir\openvpn.exe" -Destination (Join-Path $ovpnDir "openvpn.exe") -Force
     Copy-Item -Path "$sourceBinDir\*.dll" -Destination $ovpnDir -Force
-    Write-Host "Prepared OpenVPN $OPENVPN_VERSION and runtime DLLs at $ovpnDir"
+
+    # 递归提取 MSI 内的 tapctl.exe 与 wintun.dll（若存在）
+    $tapctlFile = Get-ChildItem -Path $ovpnExpanded -Filter "tapctl.exe" -Recurse | Select-Object -First 1
+    if ($tapctlFile) {
+        Copy-Item -LiteralPath $tapctlFile.FullName -Destination (Join-Path $ovpnDir "tapctl.exe") -Force
+    }
+    $msiWintun = Get-ChildItem -Path $ovpnExpanded -Filter "wintun.dll" -Recurse | Where-Object { $_.FullName -match "amd64|x64" } | Select-Object -First 1
+    if (-not $msiWintun) {
+        $msiWintun = Get-ChildItem -Path $ovpnExpanded -Filter "wintun.dll" -Recurse | Select-Object -First 1
+    }
+    if ($msiWintun) {
+        Copy-Item -LiteralPath $msiWintun.FullName -Destination (Join-Path $ovpnDir "wintun.dll") -Force
+    }
+
+    # ==========================================
+    # 3. 兜底确保 wintun.dll (amd64) 存在于 openvpn 目录
+    # ==========================================
+    $wintunDest = Join-Path $ovpnDir "wintun.dll"
+    if (-not (Test-Path -LiteralPath $wintunDest)) {
+        $w1 = "https://"
+        $w2 = "www.wintun.net"
+        $wintunUrl = "$w1$w2/builds/wintun-0.14.1.zip"
+        $wintunZip = Join-Path $temp "wintun-0.14.1.zip"
+        Write-Host "Downloading Wintun 0.14.1 from $wintunUrl ..."
+        Invoke-WebRequest -UseBasicParsing -Uri $wintunUrl -OutFile $wintunZip
+
+        $wintunExpanded = Join-Path $temp "wintun"
+        New-Item -ItemType Directory -Force -Path $wintunExpanded | Out-Null
+        Expand-Archive -Path $wintunZip -DestinationPath $wintunExpanded -Force
+
+        $wintunDll = Join-Path $wintunExpanded "wintun\bin\amd64\wintun.dll"
+        if (-not (Test-Path -LiteralPath $wintunDll)) {
+            $found = Get-ChildItem -Path $wintunExpanded -Filter "wintun.dll" -Recurse | Where-Object { $_.DirectoryName -match "amd64" } | Select-Object -First 1
+            if ($found) { $wintunDll = $found.FullName }
+        }
+        if (-not (Test-Path -LiteralPath $wintunDll)) { throw "amd64 wintun.dll not found." }
+        Copy-Item -LiteralPath $wintunDll -Destination $wintunDest -Force
+    }
+
+    Write-Host "Prepared OpenVPN $OPENVPN_VERSION, runtime DLLs, and wintun.dll at $ovpnDir"
 }
 finally {
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
