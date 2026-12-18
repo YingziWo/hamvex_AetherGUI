@@ -1288,6 +1288,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
     tokio::spawn(async move {
         for _ in 0..120 {
             if let Some(bind_ip) = *tun_ip.lock().await {
+                ensure_ovpn_weak_host_route(bind_ip);
                 if start_bound_socks5_server(&bind_addr, bind_ip).await.is_ok() {
                     let _ = start_bound_http_server(&http_addr, bind_ip).await;
                     let _ = app_ready.emit(
@@ -1390,12 +1391,9 @@ async fn start_bound_socks5_server(
                     _ => return,
                 };
 
-                let Ok(mut addrs) = tokio::net::lookup_host(&target).await else {
+                let Some(remote_addr) = resolve_via_ovpn_dns(&target, outbound_ip).await else {
                     return;
-                };
-                let Some(remote_addr) = addrs.find(|a| a.is_ipv4()) else {
-                    return;
-                };
+                };;
                 let Ok(socket) = bind_socket_to_ovpn_interface(outbound_ip) else {
                     return;
                 };
@@ -1627,8 +1625,7 @@ async fn start_bound_http_server(
                 let method = parts.next().unwrap_or("");
                 let target = parts.next().unwrap_or("");
                 if method.eq_ignore_ascii_case("CONNECT") {
-                    let Ok(mut addrs) = tokio::net::lookup_host(target).await else { return; };
-                    let Some(remote_addr) = addrs.find(|a| a.is_ipv4()) else { return; };
+                    let Some(remote_addr) = resolve_via_ovpn_dns(target, outbound_ip).await else { return; };
                     let Ok(socket) = bind_socket_to_ovpn_interface(outbound_ip) else {
                         return;
                     };
@@ -1650,6 +1647,120 @@ async fn start_bound_http_server(
    .abort_handle();
     extra_tasks().lock().await.push(handle);
     Ok(())
+}
+
+/// 为 OpenVPN 虚拟网卡注册 METRIC 9999 最低优先级路由：
+/// 1) 绝不抢占宿主机全局流量（保持纯 Socks5 分流隔离）；
+/// 2) 解除 Windows TCP/IP 栈对无默认路由接口的回包丢弃限制。
+fn ensure_ovpn_weak_host_route(outbound_ip: std::net::Ipv4Addr) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::NetworkManagement::IpHelper::GetBestInterface;
+        let mut if_index = 0u32;
+        let ip_u32 = u32::from_ne_bytes(outbound_ip.octets());
+        if unsafe { GetBestInterface(ip_u32, &mut if_index) } == 0 && if_index != 0 {
+            let oct = outbound_ip.octets();
+            // OpenVPN TUN 点对点虚拟网关通常为同网段 .1 或相邻奇数 IP
+            let gw = format!("{}.{}.{}.1", oct[0], oct[1], oct[2]);
+            let _ = std::process::Command::new("route")
+                .args([
+                    "ADD",
+                    "0.0.0.0",
+                    "MASK",
+                    "0.0.0.0",
+                    &gw,
+                    "METRIC",
+                    "9999",
+                    "IF",
+                    &if_index.to_string(),
+                ])
+                .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+                .output();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = outbound_ip;
+    }
+}
+
+/// 经由 OpenVPN 虚拟网卡向 1.1.1.1 / 8.8.8.8 发起无污染 TCP DNS 查询（避免宿主机本地 DNS 污染）
+async fn resolve_via_ovpn_dns(
+    host_port: &str,
+    outbound_ip: std::net::Ipv4Addr,
+) -> Option<std::net::SocketAddr> {
+    let (host, port_str) = host_port.rsplit_once(':')?;
+    let port: u16 = port_str.parse().ok()?;
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        return Some(std::net::SocketAddr::new(std::net::IpAddr::V4(ip), port));
+    }
+
+    // 构造标准 DNS over TCP 查询包（A 记录）
+    let mut query = vec![
+        0x00, 0x00, // 占位 2 字节 TCP DNS 长度
+        0x12, 0x34, // Transaction ID
+        0x01, 0x00, // Standard query, recursion desired
+        0x00, 0x01, // Questions: 1
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    for label in host.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return None;
+        }
+        query.push(label.len() as u8);
+        query.extend_from_slice(label.as_bytes());
+    }
+    query.extend_from_slice(&[0x00, 0x00, 0x01, 0x00, 0x01]); // QTYPE=A, QCLASS=IN
+    let tcp_len = (query.len() - 2) as u16;
+    query[0..2].copy_from_slice(&tcp_len.to_be_bytes());
+
+    for dns_ip in ["1.1.1.1:53", "8.8.8.8:53"] {
+        let Ok(dns_addr) = dns_ip.parse::<std::net::SocketAddr>() else { continue; };
+        let Ok(sock) = bind_socket_to_ovpn_interface(outbound_ip) else { continue; };
+        let res = tokio::time::timeout(std::time::Duration::from_millis(2500), async {
+            let mut stream = sock.connect(dns_addr).await.ok()?;
+            stream.write_all(&query).await.ok()?;
+            let mut len_buf = [0u8; 2];
+            stream.read_exact(&mut len_buf).await.ok()?;
+            let resp_len = u16::from_be_bytes(len_buf) as usize;
+            if !(12..=1024).contains(&resp_len) {
+                return None;
+            }
+            let mut resp = vec![0u8; resp_len];
+            stream.read_exact(&mut resp).await.ok()?;
+            // 扫描 Answer 中的 IPv4 A 记录 (TYPE=0x0001, CLASS=0x0001, RDLENGTH=0x0004)
+            for i in 12..resp.len().saturating_sub(13) {
+                if resp[i..i + 6] == [0x00, 0x01, 0x00, 0x01, 0x00, 0x00]
+                    && resp[i + 8..i + 10] == [0x00, 0x04]
+                {
+                    let ip = std::net::Ipv4Addr::new(
+                        resp[i + 10],
+                        resp[i + 11],
+                        resp[i + 12],
+                        resp[i + 13],
+                    );
+                    if !ip.is_loopback() && !ip.is_unspecified() {
+                        return Some(std::net::SocketAddr::new(std::net::IpAddr::V4(ip), port));
+                    }
+                }
+            }
+            None
+        })
+        .await
+        .ok()
+        .flatten();
+
+        if res.is_some() {
+            return res;
+        }
+    }
+
+    // 兜底回退系统解析
+    tokio::net::lookup_host(host_port)
+        .await
+        .ok()?
+        .find(|a| a.is_ipv4())
 }
 
 fn bind_socket_to_ovpn_interface(
