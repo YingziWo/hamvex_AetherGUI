@@ -598,7 +598,7 @@ async fn probe_ovpn_tunnel_via_socks5(
 
         // 阶段二（Tunnel Verify）：发送标准 TLS 1.2 ClientHello 模拟真实 OpenVPN/SSL 隧道握手
         // 彻底过滤“TCP端口通但TLS握手重置/黑洞”的假活节点
-        let tls_client_hello: [u8; 51] = [
+        let tls_client_hello: [u8; 54] = [
             0x16, 0x03, 0x01, 0x00, 0x2e, // TLS Record Header (Handshake, TLS 1.0, len 46)
             0x01, 0x00, 0x00, 0x2a,       // Handshake Header (ClientHello, len 42)
             0x03, 0x03,                   // Client Version: TLS 1.2
