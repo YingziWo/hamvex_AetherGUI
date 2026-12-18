@@ -88,43 +88,65 @@ async fn connect(
         )
         .await?;
 
-        // [HOP-3] 本机出口 SOCKS5 通道真实出海探针，并将结果记录到 pipeline_trace.log
+        // 显式点亮蓝色 Connecting... 指示灯，并记录驻留起点确保用户可见
+        let is_zh = settings.language.starts_with("zh");
+        let connecting_msg = if is_zh {
+            format!("Connecting... 正在建立 {} 隧道握手与出口验证", settings.core_engine)
+        } else {
+            format!("Connecting... Handshaking {} tunnel & verifying egress", settings.core_engine)
+        };
+        emit_status(&app, "connecting", None, Some(connecting_msg));
+        let connecting_started = Instant::now();
+
+        // [HOP-3] 本机出口 SOCKS5 通道真实出海探针（冷启动最多重试 3 次，完成首次 WARP 握手预热）
         if let Some(data_dir) = app.path().app_local_data_dir().ok() {
             extra_cores::append_pipeline_trace(
                 &data_dir,
                 &format!("[HOP-3 出口探针] 正在通过 {} 探测出海连通性...", settings.socks_address),
             );
         }
-        if let Ok(Some(probe)) = run_trace_probe(
-            &app,
-            &state.process,
-            generation,
-            &settings,
-            true,
-            "socks_https",
-            "extra_connect_validation",
-            2,
-            true,
-        )
-        .await
-        {
+        let mut probe_ok = false;
+        for attempt in 1..=3 {
+            if let Ok(Some(probe)) = run_trace_probe(
+                &app,
+                &state.process,
+                generation,
+                &settings,
+                true,
+                "socks_https",
+                "extra_connect_validation",
+                2,
+                true,
+            )
+            .await
+            {
+                if let Some(data_dir) = app.path().app_local_data_dir().ok() {
+                    extra_cores::append_pipeline_trace(
+                        &data_dir,
+                        &format!(
+                            "[HOP-3 出口成功] attempt={attempt}, exit_ip={}, latency={}ms",
+                            probe.exit_ip, probe.latency_ms
+                        ),
+                    );
+                }
+                let mut cache = location_cache().lock().await;
+                if cache.exit_ip != probe.exit_ip {
+                    cache.location.clear();
+                    cache.retry_after = None;
+                }
+                cache.exit_ip = probe.exit_ip;
+                probe_ok = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        }
+        if !probe_ok {
             if let Some(data_dir) = app.path().app_local_data_dir().ok() {
                 extra_cores::append_pipeline_trace(
                     &data_dir,
-                    &format!("[HOP-3 出口成功] exit_ip={}, latency={}ms", probe.exit_ip, probe.latency_ms),
+                    "[HOP-3 出口警告] 首次出口探针未在窗口内响应，继续完成代理配置",
                 );
             }
-            let mut cache = location_cache().lock().await;
-            if cache.exit_ip != probe.exit_ip {
-                cache.location.clear();
-                cache.retry_after = None;
-            }
-            cache.exit_ip = probe.exit_ip;
-        } else if let Some(data_dir) = app.path().app_local_data_dir().ok() {
-            extra_cores::append_pipeline_trace(
-                &data_dir,
-                "[HOP-3 出口失败] 通过本地 SOCKS5 端口未能访问外部 trace 接口",
-            );
         }
 
         if settings.connection_mode == "vpn" {
@@ -146,6 +168,19 @@ async fn connect(
                 emit_status(&app, "disconnected", None, None);
                 return Err(format!("VPN Mode could not start: {error}"));
             }
+        } else {
+            // 非 VPN 模式（manual / socks5 / proxy）统一自动配置 Windows 系统代理，实现一键通达
+            extra_cores::set_windows_system_proxy(true, protocol::PUBLIC_HTTP);
+            let _ = app.emit(
+                "aether-log",
+                format!("[sysproxy] 已自动配置 Windows 系统代理 -> {}", protocol::PUBLIC_HTTP),
+            );
+        }
+
+        // 保证蓝色 Connecting... 指示灯至少平稳展示 600ms，避免状态跳变过快肉眼看不见
+        let elapsed = connecting_started.elapsed();
+        if elapsed < std::time::Duration::from_millis(600) {
+            tokio::time::sleep(std::time::Duration::from_millis(600) - elapsed).await;
         }
 
         state.process.mark_connected().await;
@@ -157,25 +192,18 @@ async fn connect(
             }
             tracker.on_connected(&connected_time::system_clock());
         }
-    if settings.connection_mode == "manual" {
-        extra_cores::set_windows_system_proxy(true, protocol::PUBLIC_HTTP);
-        let _ = app.emit(
-            "aether-log",
-            format!("[sysproxy] 已自动配置 Windows 系统代理 -> {}", protocol::PUBLIC_HTTP),
+        let mode_label = if settings.connection_mode == "vpn" {
+            "System-wide VPN Mode"
+        } else {
+            "SOCKS5 proxy (System Proxy Auto)"
+        };
+        emit_status(
+            &app,
+            "connected",
+            None,
+            Some(format!("{} ({}) {mode_label} is ready", settings.core_engine, settings.protocol).into()),
         );
-    }
-    let mode_label = if settings.connection_mode == "vpn" {
-        "System-wide VPN Mode"
-    } else {
-        "SOCKS5 proxy (System Proxy Auto)"
-    };
-    emit_status(
-        &app,
-        "connected",
-        None,
-        Some(format!("{} ({}) {mode_label} is ready", settings.core_engine, settings.protocol).into()),
-    );
-    return Ok(());
+        return Ok(());
     }
 
     let stored_gool_mode = protocol::GoolMode::parse(&settings.gool_mode);
@@ -3600,16 +3628,20 @@ async fn vpn_location(
         cached
     } else {
         let client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(2))
-            .timeout(std::time::Duration::from_secs(3))
+            .proxy(
+                reqwest::Proxy::all(format!("socks5h://{}", settings.socks_address))
+                    .map_err(display_err)?,
+            )
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(6))
             .build()
             .map_err(display_err)?;
         let lookup = tokio::time::timeout(
-            std::time::Duration::from_secs(8),
+            std::time::Duration::from_secs(12),
             lookup_vpn_location(&app, &state.process, generation, &client, &exit_ip),
         )
         .await
-        .map_err(|_| "Location lookup timed out after 8 seconds".to_string())??;
+        .map_err(|_| "Location lookup timed out after 12 seconds".to_string())??;
         if state.process.generation().await != generation
             || state.process.connection_state().await != "connected"
         {
@@ -3905,10 +3937,12 @@ async fn teardown_connection(
     routing: Arc<RoutingManager>,
     relays: Arc<chain::PublicPortRelays>,
 ) -> Result<(), String> {
+    extra_cores::set_windows_system_proxy(false, "");
     relays.stop().await;
-    extra_cores::stop_all_extra_processes().await;
     let routing_result = routing.stop(app).await;
     let process_result = process.stop().await;
+    extra_cores::stop_all_extra_processes().await;
+    extra_cores::force_kill_all_target_processes();
     emit_status(app, "disconnected", None, None);
     match (routing_result, process_result) {
         (Ok(()), Ok(())) => Ok(()),
@@ -4160,7 +4194,8 @@ async fn perform_clean_exit(app: AppHandle) {
         }
     }
 
-    // 2. 停止所有后台任务、端口转发、虚拟网卡路由、核心进程及防火墙规则
+    // 2. 停止所有后台任务、还原系统代理、端口转发、虚拟网卡路由、核心进程及防火墙规则
+    extra_cores::set_windows_system_proxy(false, "");
     if let Some(state) = app.try_state::<AppState>() {
         state.session_epoch.fetch_add(1, Ordering::SeqCst);
         state.process.cancel_background_work().await;
@@ -4168,11 +4203,14 @@ async fn perform_clean_exit(app: AppHandle) {
             let mut tracker = state.time_tracker.lock().await;
             tracker.on_disconnected(&connected_time::system_clock());
         }
-        extra_cores::stop_all_extra_processes().await;
         state.relays.stop().await;
         let _ = state.routing.stop(&app).await;
         let _ = state.process.stop().await;
+        extra_cores::stop_all_extra_processes().await;
     }
+    // 双重保险：对全部 6 个核心及组件执行进程树强杀，并等待内核释放文件与网卡句柄
+    extra_cores::force_kill_all_target_processes();
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     let _ = configure_lan_firewall(false);
 
     // 3. 动态获取当前独立 identifier 对应的 Roaming 和 Local 目录
@@ -4186,10 +4224,15 @@ async fn perform_clean_exit(app: AppHandle) {
         }
     }
 
-    // 5. 针对 Local 目录（含 WebView2 缓存、tor 缓存、时长记录等）：
-    // 先清理未被占用的文件，再启动静默后台进程等待当前 PID 退出后循环彻底抹除目录
+    // 5. 针对 Local 目录：优先显式抹除 mihomo / routing / openvpn / .nodecache 子目录，再清理整个目录
     if let Some(ref dir) = local_dir {
         if dir.exists() {
+            for sub in ["mihomo", "routing", "openvpn", ".nodecache", "logs"] {
+                let sub_path = dir.join(sub);
+                if sub_path.exists() {
+                    let _ = std::fs::remove_dir_all(&sub_path);
+                }
+            }
             let _ = std::fs::remove_dir_all(dir);
 
             #[cfg(windows)]
@@ -4201,6 +4244,7 @@ async fn perform_clean_exit(app: AppHandle) {
                 let cmd = format!(
                     "for /L %i in (1,1,30) do (tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && ping 127.0.0.1 -n 1 -w 500 >nul || goto :clean) & \
                      :clean & \
+                     taskkill /F /T /IM mihomo.exe >nul 2>&1 & taskkill /F /T /IM openvpn.exe >nul 2>&1 & taskkill /F /T /IM aether.exe >nul 2>&1 & taskkill /F /T /IM xray.exe >nul 2>&1 & \
                      for /L %j in (1,1,20) do (if not exist \"{dir_str}\" exit /b 0 & rmdir /s /q \"{dir_str}\" 2>nul & ping 127.0.0.1 -n 1 -w 500 >nul)"
                 );
 
