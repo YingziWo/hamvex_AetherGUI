@@ -1731,7 +1731,7 @@ async fn start_core_with_fallback(
       let underlay = chain
           .map(|c| c.internal_socks.as_str())
           .unwrap_or("127.0.0.1:18193");
-      let ovpn_cfg = extra_cores::generate_ovpn_config(&settings, &data_dir, Some(underlay))?;
+      let ovpn_cfg = extra_cores::generate_ovpn_config(app, &settings, &data_dir, Some(underlay)).await?;
       extra_cores::spawn_openvpn_with_socks_bridge(
           app,
           &ovpn_cfg,
