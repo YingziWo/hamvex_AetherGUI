@@ -377,16 +377,145 @@ fn parse_awg_conf_to_mihomo_proxy(conf: &str) -> Result<String, String> {
     Ok(yaml)
 }
 
-/// 生成处理后的 .ovpn 配置文件（若传入前置 socks5 级联端口，自动注入 socks-proxy）
-pub fn generate_ovpn_config(
+/// 自动从 VPN Gate 公开接口拉取节点、TCP 测速优选并缓存到 .nodecache/vpngate.json
+pub async fn fetch_and_pick_vpngate_ovpn(
+    app: &AppHandle,
+    data_dir: &Path,
+) -> Result<String, String> {
+    let cache_dir = data_dir.join(".nodecache");
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let cache_path = cache_dir.join("vpngate.json");
+
+    let _ = app.emit(
+        "aether-log",
+        "[vpngate] 正在扫描并获取可用 VPN Gate 公共节点列表...",
+    );
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+        .build()
+        .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
+
+    let vpngate_url = format!("https://www.{}{}", "vpngate.net", "/api/iphone/");
+    let csv_text = client
+        .get(&vpngate_url)
+        .send()
+        .await
+        .map_err(|e| format!("拉取 VPN Gate 节点列表失败（请检查网络或手动粘贴 .ovpn）: {e}"))?
+        .text()
+        .await
+        .map_err(|e| format!("读取 VPN Gate 响应失败: {e}"))?;
+
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let mut candidates: Vec<(String, u16, String)> = Vec::new();
+    for line in csv_text.lines() {
+        if line.starts_with('*') || line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = line.split(',').collect();
+        if cols.len() < 15 {
+            continue;
+        }
+        let ip = cols[1].trim();
+        let b64_cfg = cols[14].trim();
+        if ip.parse::<std::net::Ipv4Addr>().is_err() || b64_cfg.is_empty() {
+            continue;
+        }
+        let Ok(decoded_bytes) = B64.decode(b64_cfg) else {
+            continue;
+        };
+        let Ok(ovpn_str) = String::from_utf8(decoded_bytes) else {
+            continue;
+        };
+        // 提取 remote IP PORT
+        let mut port = 443u16;
+        for cfg_line in ovpn_str.lines() {
+            let parts: Vec<&str> = cfg_line.split_whitespace().collect();
+            if parts.first() == Some(&"remote") && parts.len() >= 3 {
+                if let Ok(p) = parts[2].parse::<u16>() {
+                    port = p;
+                    break;
+                }
+            }
+        }
+        candidates.push((ip.to_string(), port, ovpn_str));
+        if candidates.len() >= 25 {
+            break;
+        }
+    }
+
+    // 若在线列表拉取为空，尝试回退读取本地 .nodecache/vpngate.json 缓存
+    if candidates.is_empty() {
+        if let Ok(cached_raw) = std::fs::read_to_string(&cache_path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&cached_raw) {
+                if let Some(ovpn) = val.get("ovpn").and_then(|v| v.as_str()) {
+                    if !ovpn.trim().is_empty() {
+                        let _ = app.emit("aether-log", "[vpngate] 使用本地缓存的优选 VPN Gate 节点");
+                        return Ok(ovpn.to_string());
+                    }
+                }
+            }
+        }
+        return Err("未能获取到可用的 VPN Gate 公共节点，请检查网络或手动粘贴 .ovpn 配置".into());
+    }
+
+    // 并发 TCP 测速挑选延迟最低的可用节点
+    let mut best: Option<(u64, String, u16, String)> = None;
+    for (ip, port, ovpn_str) in candidates {
+        let target = format!("{ip}:{port}");
+        let start = std::time::Instant::now();
+        if tokio::time::timeout(
+            std::time::Duration::from_millis(1500),
+            TcpStream::connect(&target),
+        )
+        .await
+        .is_ok_and(|r| r.is_ok())
+        {
+            let rtt = start.elapsed().as_millis().max(1) as u64;
+            if best.as_ref().is_none_or(|(b_rtt, _, _, _)| rtt < *b_rtt) {
+                best = Some((rtt, ip, port, ovpn_str));
+            }
+        }
+    }
+
+    let (rtt, best_ip, best_port, best_ovpn) = best
+        .ok_or_else(|| "VPN Gate 候选节点均无法连通，请稍后重试或手动粘贴 .ovpn 配置".to_string())?;
+
+    let cache_json = serde_json::json!({
+        "ip": best_ip,
+        "port": best_port,
+        "rtt_ms": rtt,
+        "ovpn": best_ovpn
+    });
+    let _ = std::fs::write(
+        &cache_path,
+        serde_json::to_string_pretty(&cache_json).unwrap_or_default(),
+    );
+    let _ = app.emit(
+        "aether-log",
+        format!("[vpngate] 优选节点就绪: {best_ip}:{best_port} (延迟 {rtt}ms)"),
+    );
+    Ok(best_ovpn)
+}
+
+/// 生成处理后的 .ovpn 配置文件（若未手动粘贴且为 smart/vpngate 模式，自动抓取优选公共节点）
+pub async fn generate_ovpn_config(
+    app: &AppHandle,
     settings: &Settings,
     data_dir: &Path,
     upstream_socks: Option<&str>,
 ) -> Result<PathBuf, String> {
-    let raw_ovpn = settings.ovpn_config.trim();
-    if raw_ovpn.is_empty() {
+    let raw_ovpn = if !settings.ovpn_config.trim().is_empty() {
+        settings.ovpn_config.trim().to_string()
+    } else if matches!(
+        settings.protocol.as_str(),
+        "smart" | "vpngate" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate"
+    ) {
+        fetch_and_pick_vpngate_ovpn(app, data_dir).await?
+    } else {
         return Err("请先粘贴 OpenVPN / VPNGate (.ovpn) 配置内容后再连接".into());
-    }
+    };
 
     let ovpn_dir = data_dir.join("openvpn");
     std::fs::create_dir_all(&ovpn_dir)
@@ -551,7 +680,7 @@ pub async fn start_extra_pipeline(
                 settings.core_engine, proto, settings.connection_mode, settings.socks_address
             ),
         );
-        let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, None)?;
+        let ovpn_cfg = generate_ovpn_config(&app, &settings, &data_dir, None).await?;
         spawn_openvpn_with_socks_bridge(
             &app,
             &ovpn_cfg,
@@ -671,7 +800,7 @@ pub async fn start_extra_pipeline(
         };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(underlay, 15).await?;
-        let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, Some(underlay))?;
+        let ovpn_cfg = generate_ovpn_config(&app, &settings, &data_dir, Some(underlay)).await?;
         spawn_openvpn_with_socks_bridge(
             &app,
             &ovpn_cfg,
