@@ -463,6 +463,27 @@ fn extra_tasks() -> &'static Mutex<Vec<tokio::task::AbortHandle>> {
     EXTRA_TASKS.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+pub fn force_kill_all_target_processes() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let targets = [
+            "lyrebird.exe",
+            "psiphon-tunnel-core.exe",
+            "aether.exe",
+            "xray.exe",
+            "mihomo.exe",
+            "openvpn.exe",
+        ];
+        for proc_name in targets {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/F", "/T", "/IM", proc_name])
+                .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+                .output();
+        }
+    }
+}
+
 pub async fn stop_all_extra_processes() {
     set_windows_system_proxy(false, "");
     reset_extra_traffic();
@@ -472,18 +493,15 @@ pub async fn stop_all_extra_processes() {
             handle.abort();
         }
     }
-    let had_children = {
+    {
         let mut guard = extra_children().lock().await;
-        let any = !guard.is_empty();
         for mut child in guard.drain(..) {
             let _ = child.kill().await;
             let _ = child.wait().await;
         }
-        any
-    };
-    if had_children {
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     }
+    force_kill_all_target_processes();
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
 }
 
 /// 启动 Mihomo / AWG / OpenVPN 及其级联管道
@@ -565,9 +583,14 @@ pub async fn start_extra_pipeline(
         };
         spawn_mihomo(&app, &cfg, &data_dir).await?;
         wait_port_open(&settings.socks_address, 15).await?;
+        wait_port_open(crate::protocol::PUBLIC_HTTP, 15).await?;
         append_pipeline_trace(
             &data_dir,
-            &format!("[HOP-1 端口就绪] {} 已监听成功", settings.socks_address),
+            &format!(
+                "[HOP-1 端口就绪] SOCKS5={} 与 HTTP={} 均已监听成功",
+                settings.socks_address,
+                crate::protocol::PUBLIC_HTTP
+            ),
         );
         return Ok(generation);
     }
