@@ -560,11 +560,14 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     append_pipeline_trace(data_dir, &probe_msg);
     let _ = app.emit("aether-log", &probe_msg);
 
-    // 优先把标准常用端口 (443 / 995 / 1194) 排在前面，并截取前 18 个高质量候选，避免过多并发触发免费 WARP 限流
-    candidates.sort_by_key(|(_, port, _)| match *port {
-        443 => 0,
-        995 | 1194 => 1,
-        _ => 2,
+    // 优先选择独立志愿者节点（避开拥挤的 219.100.37.* 公共IP段导致 PUSH_REQUEST 排队超时），其次按常用端口排序
+    candidates.sort_by_key(|(ip, port, _)| {
+        let is_crowded = if ip.starts_with("219.100.37.") { 1 } else { 0 };
+        let port_rank = match *port {
+            443 | 995 | 1194 => 0,
+            _ => 1,
+        };
+        (is_crowded, port_rank)
     });
     candidates.truncate(18);
 
@@ -1255,9 +1258,10 @@ pub async fn spawn_openvpn_with_socks_bridge(
     let bin = resolve_openvpn_binary(app)?;
     let bin_dir = bin.parent().unwrap_or_else(|| Path::new("."));
 
-    // 确保 openvpn.exe 所在目录存在 wintun.dll（从主程序目录或 routing 目录自动拷贝），以启用免驱动 Wintun
+    // 自动准备 Windows 虚拟网卡适配器（优先拷贝 wintun.dll；若无则调用 openvpn 同目录下的 tapctl.exe 创建适配器）
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let target_wintun = bin_dir.join("wintun.dll");
         if !target_wintun.exists() {
             if let Ok(exe_path) = std::env::current_exe() {
@@ -1271,6 +1275,25 @@ pub async fn spawn_openvpn_with_socks_bridge(
                         let _ = std::fs::copy(src, &target_wintun);
                     }
                 }
+            }
+        }
+        let tapctl = bin_dir.join("tapctl.exe");
+        if tapctl.is_file() {
+            // 检查是否已有可用适配器，若没有则调用 tapctl.exe 自动创建
+            let list_out = std::process::Command::new(&tapctl)
+                .args(["list"])
+                .current_dir(bin_dir)
+                .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+                .output();
+            let has_adapter = list_out
+                .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+                .unwrap_or(false);
+            if !has_adapter {
+                let _ = std::process::Command::new(&tapctl)
+                    .args(["create", "--name", "AethonOvpn"])
+                    .current_dir(bin_dir)
+                    .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+                    .output();
             }
         }
     }
