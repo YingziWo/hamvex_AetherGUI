@@ -414,25 +414,25 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         .build()
         .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
 
-    // 官方原生 HTTP/HTTPS 端点 + 多个实时活跃 GitHub 镜像源兜底
+    // 官方镜像 IP 直连（绕过主站对 WARP ASN 的拦截）+ 多个实时活跃 GitHub 同步镜像源
     let mirrors = [
-        format!("http://www.{}{}", "vpngate.net", "/api/iphone/"),
-        format!("https://www.{}{}", "vpngate.net", "/api/iphone/"),
         format!(
             "https://raw.{}{}",
             "githubusercontent.com",
-            "/dave-csc/vpngate-api/main/vpngate.csv"
-        ),
-        format!(
-            "https://raw.{}{}",
-            "githubusercontent.com",
-            "/porygon-z/vpngate-servers/main/vpngate.csv"
+            "/10ium/VpnGate-Scraper/main/vpngate.csv"
         ),
         format!(
             "https://cdn.{}{}",
             "jsdelivr.net",
-            "/gh/dave-csc/vpngate-api@main/vpngate.csv"
+            "/gh/10ium/VpnGate-Scraper@main/vpngate.csv"
         ),
+        format!(
+            "https://raw.{}{}",
+            "githubusercontent.com",
+            "/yanagishima/vpngate-api/main/vpngate.csv"
+        ),
+        format!("http://{}{}", "219.100.37.247", "/api/iphone/"),
+        format!("http://www.{}{}", "vpngate.net", "/api/iphone/"),
     ];
 
     let mut csv_text = String::new();
@@ -448,7 +448,7 @@ pub async fn fetch_and_pick_vpngate_ovpn(
                         let msg = format!("[vpngate-1] 源响应 status={status}, bytes={}, lines={line_cnt}", text.len());
                         append_pipeline_trace(data_dir, &msg);
                         fetch_logs.push(msg.clone());
-                        if status.is_success() && (text.contains("*vpn_servers") || line_cnt > 10) {
+                        if status.is_success() && (text.contains("*vpn_servers") || text.contains("#HostName") || line_cnt > 5) {
                             csv_text = text;
                             let _ = app.emit("aether-log", &msg);
                             break;
