@@ -479,7 +479,8 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
     let mut total_parsed = 0usize;
     let mut udp_skipped = 0usize;
-    let mut candidates: Vec<(String, u16, String)> = Vec::new();
+    // (ip, port, country_short, ovpn_str)
+    let mut candidates: Vec<(String, u16, String, String)> = Vec::new();
 
     for line in csv_text.lines() {
         if line.starts_with('*') || line.starts_with('#') || line.trim().is_empty() {
@@ -490,6 +491,7 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             continue;
         }
         let ip = cols[1].trim();
+        let country_short = cols[6].trim().to_uppercase();
         let b64_cfg = cols[14].trim();
         if ip.parse::<std::net::Ipv4Addr>().is_err() || b64_cfg.is_empty() {
             continue;
@@ -517,9 +519,8 @@ pub async fn fetch_and_pick_vpngate_ovpn(
                 }
             }
         }
-        candidates.push((ip.to_string(), port, ovpn_str));
-        // 先筛出真正的 TCP 节点再计数，收满 50 个纯 TCP 候选节点
-        if candidates.len() >= 50 {
+        candidates.push((ip.to_string(), port, country_short, ovpn_str));
+        if candidates.len() >= 60 {
             break;
         }
     }
@@ -550,30 +551,30 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         ));
     }
 
-    // 借鉴 xehn 两阶段真实隧道验证：并发执行真实 TLS 握手探测，收集最多 5 个真活节点按延迟升序缓存
     let probe_msg = format!(
-        "[vpngate-3] 正在并发执行真实 TLS 隧道握手验证 ({} 个 TCP 候选)...",
+        "[vpngate-3] 正在并发执行真实隧道握手验证 ({} 个 TCP 候选)...",
         candidates.len()
     );
     append_pipeline_trace(data_dir, &probe_msg);
     let _ = app.emit("aether-log", &probe_msg);
 
-    // 优先选择独立志愿者节点（避开拥挤的 219.100.37.* 公共IP段导致 PUSH_REQUEST 排队超时），其次按常用端口排序
-    candidates.sort_by_key(|(ip, port, _)| {
-        let is_crowded = if ip.starts_with("219.100.37.") { 1 } else { 0 };
+    // 优先选择高在线率的骨干中继集群 (219.100.37.*) 及 443 标准端口，其次按常见端口排序
+    candidates.sort_by_key(|(ip, port, _, _)| {
+        let is_backbone = if ip.starts_with("219.100.37.") { 0 } else { 1 };
         let port_rank = match *port {
-            443 | 995 | 1194 => 0,
-            _ => 1,
+            443 => 0,
+            995 | 1194 => 1,
+            _ => 2,
         };
-        (is_crowded, port_rank)
+        (is_backbone, port_rank)
     });
-    candidates.truncate(18);
+    candidates.truncate(24);
 
     let mut set = tokio::task::JoinSet::new();
     let proxy_owned = proxy_socks.map(|s| s.to_string());
     let sem = Arc::new(tokio::sync::Semaphore::new(6));
 
-    for (ip, port, ovpn_str) in candidates {
+    for (ip, port, country, ovpn_str) in candidates {
         let p_clone = proxy_owned.clone();
         let permit_sem = sem.clone();
         set.spawn(async move {
@@ -594,22 +595,22 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             };
             if reachable {
                 let rtt = start.elapsed().as_millis().max(1) as u64;
-                Some((rtt, ip, port, ovpn_str))
+                Some((rtt, ip, port, country, ovpn_str))
             } else {
                 None
             }
         });
     }
 
-    let mut alive_nodes: Vec<(u64, String, u16, String)> = Vec::new();
+    let mut alive_nodes: Vec<(u64, String, u16, String, String)> = Vec::new();
     while let Some(res) = set.join_next().await {
         if let Ok(Some(item)) = res {
             append_pipeline_trace(
                 data_dir,
-                &format!("[vpngate-3] TLS 握手真活: {}:{} ({}ms)", item.1, item.2, item.0),
+                &format!("[vpngate-3] 握手真活 [{}]: {}:{} ({}ms)", item.3, item.1, item.2, item.0),
             );
             alive_nodes.push(item);
-            if alive_nodes.len() >= 5 {
+            if alive_nodes.len() >= 8 {
                 set.abort_all();
                 break;
             }
@@ -617,15 +618,15 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     }
 
     if alive_nodes.is_empty() {
-        append_pipeline_trace(data_dir, "[vpngate-3] 所有候选节点 TLS 握手均未通过");
+        append_pipeline_trace(data_dir, "[vpngate-3] 所有候选节点握手均未通过");
         return Err(
-            "VPN Gate 候选 TCP 节点真实 TLS 握手均超时，请检查 pipeline_trace.log 或手动粘贴 .ovpn 配置"
+            "VPN Gate 候选 TCP 节点握手均超时，请检查 pipeline_trace.log 或手动粘贴 .ovpn 配置"
                 .to_string(),
         );
     }
 
-    // 按延迟从低到高升序排序并写入 .nodecache/vpngate.json
-    alive_nodes.sort_by_key(|(rtt, _, _, _)| *rtt);
+    // 按延迟从低到高升序排序并写入 .nodecache/vpngate.json（含国家代码，便于按国家自动优选）
+    alive_nodes.sort_by_key(|(rtt, _, _, _, _)| *rtt);
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -633,10 +634,11 @@ pub async fn fetch_and_pick_vpngate_ovpn(
 
     let endpoints_json: Vec<serde_json::Value> = alive_nodes
         .iter()
-        .map(|(rtt, ip, port, ovpn_str)| {
+        .map(|(rtt, ip, port, country, ovpn_str)| {
             serde_json::json!({
                 "ip": ip,
                 "port": port,
+                "country": country,
                 "endpoint": format!("{ip}:{port}"),
                 "rtt_ms": rtt,
                 "protocol": "openvpn-tcp",
@@ -646,7 +648,8 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         })
         .collect();
 
-    let (rtt, best_ip, best_port, best_ovpn) = alive_nodes[0].clone();
+    let (rtt, best_ip, best_port, best_country, best_ovpn) = alive_nodes[0].clone();
+    let _ = best_country;
     let cache_json = serde_json::json!({
         "version": 1,
         "protocol_type": "vpngate",
