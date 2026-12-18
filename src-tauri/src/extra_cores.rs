@@ -402,6 +402,7 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     );
 
     let mut builder = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     if let Some(socks) = proxy_socks {
@@ -413,18 +414,24 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         .build()
         .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
 
-    // 多个官方及 GitHub 镜像源兜底，防单点阻断或限流
+    // 官方原生 HTTP/HTTPS 端点 + 多个实时活跃 GitHub 镜像源兜底
     let mirrors = [
+        format!("http://www.{}{}", "vpngate.net", "/api/iphone/"),
         format!("https://www.{}{}", "vpngate.net", "/api/iphone/"),
         format!(
             "https://raw.{}{}",
             "githubusercontent.com",
-            "/ebrasha/free-vpngate-servers/main/vpngate.csv"
+            "/dave-csc/vpngate-api/main/vpngate.csv"
+        ),
+        format!(
+            "https://raw.{}{}",
+            "githubusercontent.com",
+            "/porygon-z/vpngate-servers/main/vpngate.csv"
         ),
         format!(
             "https://cdn.{}{}",
             "jsdelivr.net",
-            "/gh/ebrasha/free-vpngate-servers@main/vpngate.csv"
+            "/gh/dave-csc/vpngate-api@main/vpngate.csv"
         ),
     ];
 
