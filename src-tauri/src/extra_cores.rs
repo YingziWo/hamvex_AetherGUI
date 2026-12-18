@@ -221,9 +221,15 @@ pub fn generate_auto_warp_mihomo_config(
     let config_path = mihomo_dir.join("config.yaml");
     let socks_port = extract_port(socks_bind, 1819);
 
-    let http_port = extract_port(crate::protocol::PUBLIC_HTTP, 1818);
+    let http_port = if socks_port == 1819 {
+        extract_port(crate::protocol::PUBLIC_HTTP, 1818)
+    } else {
+        0
+    };
     let mut generated = String::new();
-    generated.push_str(&format!("port: {http_port}\n"));
+    if http_port > 0 {
+        generated.push_str(&format!("port: {http_port}\n"));
+    }
     generated.push_str(&format!("socks-port: {socks_port}\n"));
     generated.push_str("bind-address: \"127.0.0.1\"\n");
     if let Some(iface) = detect_physical_interface() {
@@ -377,10 +383,11 @@ fn parse_awg_conf_to_mihomo_proxy(conf: &str) -> Result<String, String> {
     Ok(yaml)
 }
 
-/// 自动从 VPN Gate 公开接口拉取节点、TCP 测速优选并缓存到 .nodecache/vpngate.json
+/// 自动从 VPN Gate 公开接口拉取节点（支持借道 WARP SOCKS5 隧道）、筛选 TCP 节点并测活缓存
 pub async fn fetch_and_pick_vpngate_ovpn(
     app: &AppHandle,
     data_dir: &Path,
+    proxy_socks: Option<&str>,
 ) -> Result<String, String> {
     let cache_dir = data_dir.join(".nodecache");
     let _ = std::fs::create_dir_all(&cache_dir);
@@ -388,24 +395,32 @@ pub async fn fetch_and_pick_vpngate_ovpn(
 
     let _ = app.emit(
         "aether-log",
-        "[vpngate] 正在扫描并获取可用 VPN Gate 公共节点列表...",
+        match proxy_socks {
+            Some(p) => format!("[vpngate] 正在借道 WARP 引导隧道 ({p}) 拉取 VPN Gate 节点列表..."),
+            None => "[vpngate] 正在拉取 VPN Gate 公共节点列表...".into(),
+        },
     );
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(12))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+    let mut builder = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    if let Some(socks) = proxy_socks {
+        if let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{socks}")) {
+            builder = builder.proxy(proxy);
+        }
+    }
+    let client = builder
         .build()
         .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
 
     let vpngate_url = format!("https://www.{}{}", "vpngate.net", "/api/iphone/");
-    let csv_text = client
-        .get(&vpngate_url)
-        .send()
-        .await
-        .map_err(|e| format!("拉取 VPN Gate 节点列表失败（请检查网络或手动粘贴 .ovpn）: {e}"))?
-        .text()
-        .await
-        .map_err(|e| format!("读取 VPN Gate 响应失败: {e}"))?;
+    let csv_text = match client.get(&vpngate_url).send().await {
+        Ok(resp) => resp.text().await.unwrap_or_default(),
+        Err(e) => {
+            let _ = app.emit("aether-log", format!("[vpngate] 在线拉取异常 ({e})，尝试读取本地缓存..."));
+            String::new()
+        }
+    };
 
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
     let mut candidates: Vec<(String, u16, String)> = Vec::new();
@@ -428,7 +443,10 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         let Ok(ovpn_str) = String::from_utf8(decoded_bytes) else {
             continue;
         };
-        // 提取 remote IP PORT
+        // 若走前置 SOCKS5 引导隧道，OpenVPN 仅支持 TCP 协议节点（proto tcp / proto tcp-client）
+        if proxy_socks.is_some() && !ovpn_str.contains("proto tcp") {
+            continue;
+        }
         let mut port = 443u16;
         for cfg_line in ovpn_str.lines() {
             let parts: Vec<&str> = cfg_line.split_whitespace().collect();
@@ -440,12 +458,12 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             }
         }
         candidates.push((ip.to_string(), port, ovpn_str));
-        if candidates.len() >= 25 {
+        if candidates.len() >= 30 {
             break;
         }
     }
 
-    // 若在线列表拉取为空，尝试回退读取本地 .nodecache/vpngate.json 缓存
+    // 若在线列表拉取为空，回退读取本地 .nodecache/vpngate.json 缓存
     if candidates.is_empty() {
         if let Ok(cached_raw) = std::fs::read_to_string(&cache_path) {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&cached_raw) {
@@ -457,24 +475,32 @@ pub async fn fetch_and_pick_vpngate_ovpn(
                 }
             }
         }
-        return Err("未能获取到可用的 VPN Gate 公共节点，请检查网络或手动粘贴 .ovpn 配置".into());
+        return Err("未能获取到可用的 VPN Gate TCP 公共节点，请稍后重试或手动粘贴 .ovpn 配置".into());
     }
 
-    // 并发 TCP 测速挑选延迟最低的可用节点
+    // 测活优选（若存在前置 SOCKS5 引导，则通过 SOCKS5 握手探测目标 IP:Port；否则直连探测）
     let mut best: Option<(u64, String, u16, String)> = None;
     for (ip, port, ovpn_str) in candidates {
-        let target = format!("{ip}:{port}");
         let start = std::time::Instant::now();
-        if tokio::time::timeout(
-            std::time::Duration::from_millis(1500),
-            TcpStream::connect(&target),
-        )
-        .await
-        .is_ok_and(|r| r.is_ok())
-        {
+        let reachable = if let Some(socks) = proxy_socks {
+            probe_tcp_via_socks5(socks, &ip, port, 2500).await
+        } else {
+            let target = format!("{ip}:{port}");
+            tokio::time::timeout(
+                std::time::Duration::from_millis(1500),
+                TcpStream::connect(&target),
+            )
+            .await
+            .is_ok_and(|r| r.is_ok())
+        };
+        if reachable {
             let rtt = start.elapsed().as_millis().max(1) as u64;
             if best.as_ref().is_none_or(|(b_rtt, _, _, _)| rtt < *b_rtt) {
                 best = Some((rtt, ip, port, ovpn_str));
+            }
+            // 找到一个延迟 < 800ms 的优质节点即可快速返回，缩短等待时间
+            if rtt < 800 {
+                break;
             }
         }
     }
@@ -499,6 +525,34 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     Ok(best_ovpn)
 }
 
+/// 通过本地 SOCKS5 引导隧道探测目标 TCP 端口是否真正可连通
+async fn probe_tcp_via_socks5(socks_addr: &str, target_ip: &str, target_port: u16, timeout_ms: u64) -> bool {
+    let Ok(ip_v4) = target_ip.parse::<std::net::Ipv4Addr>() else {
+        return false;
+    };
+    let task = async {
+        let mut s = TcpStream::connect(socks_addr).await.ok()?;
+        s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
+        let mut auth = [0u8; 2];
+        s.read_exact(&mut auth).await.ok()?;
+        if auth != [0x05, 0x00] {
+            return None;
+        }
+        let oct = ip_v4.octets();
+        let port_be = target_port.to_be_bytes();
+        let req = [0x05, 0x01, 0x00, 0x01, oct[0], oct[1], oct[2], oct[3], port_be[0], port_be[1]];
+        s.write_all(&req).await.ok()?;
+        let mut rep = [0u8; 10];
+        s.read_exact(&mut rep).await.ok()?;
+        if rep[1] == 0x00 { Some(()) } else { None }
+    };
+    tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), task)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+}
+
 /// 生成处理后的 .ovpn 配置文件（若未手动粘贴且为 smart/vpngate 模式，自动抓取优选公共节点）
 pub async fn generate_ovpn_config(
     app: &AppHandle,
@@ -510,9 +564,9 @@ pub async fn generate_ovpn_config(
         settings.ovpn_config.trim().to_string()
     } else if matches!(
         settings.protocol.as_str(),
-        "smart" | "vpngate" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate"
+        "smart" | "vpngate" | "proton-guest" | "proton-user" | "awg+ovpngate" | "wg+ovpngate" | "masque+ovpngate"
     ) {
-        fetch_and_pick_vpngate_ovpn(app, data_dir).await?
+        fetch_and_pick_vpngate_ovpn(app, data_dir, upstream_socks).await?
     } else {
         return Err("请先粘贴 OpenVPN / VPNGate (.ovpn) 配置内容后再连接".into());
     };
@@ -669,7 +723,7 @@ pub async fn start_extra_pipeline(
      let _ = ensure_nodecache_files(&app, &data_dir)?;
     let proto = settings.protocol.as_str();
 
-    // 0. OpenVPN 核心专属单层直连模式（含 oVPN Core 下的 Smart Connect / openvpn / vpngate / proton）
+    // 0. OpenVPN 核心专属模式（当未粘贴手动 .ovpn 时，自动借用 Mihomo 扫描的 WARP 端点作为底层引导跳板）
     if (settings.core_engine == "openvpn" && proto == "smart")
         || matches!(proto, "openvpn" | "vpngate" | "proton-guest" | "proton-user")
     {
@@ -680,7 +734,33 @@ pub async fn start_extra_pipeline(
                 settings.core_engine, proto, settings.connection_mode, settings.socks_address
             ),
         );
-        let ovpn_cfg = generate_ovpn_config(&app, &settings, &data_dir, None).await?;
+
+        let needs_warp_underlay = settings.ovpn_config.trim().is_empty();
+        let underlay_opt = if needs_warp_underlay {
+            let underlay = "127.0.0.1:18193";
+            let _ = app.emit(
+                "aether-log",
+                "[openvpn-warp] 正在启动 WARP 引导跳板以获取并承载 OpenVPN 节点...",
+            );
+            let first_node =
+                crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), false)
+                    .await?;
+            let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+            let mihomo_cfg = generate_auto_warp_mihomo_config(
+                &account,
+                &first_node,
+                false,
+                &data_dir,
+                underlay,
+            )?;
+            spawn_mihomo(&app, &mihomo_cfg, &data_dir).await?;
+            wait_port_open(underlay, 15).await?;
+            Some(underlay)
+        } else {
+            None
+        };
+
+        let ovpn_cfg = generate_ovpn_config(&app, &settings, &data_dir, underlay_opt).await?;
         spawn_openvpn_with_socks_bridge(
             &app,
             &ovpn_cfg,
