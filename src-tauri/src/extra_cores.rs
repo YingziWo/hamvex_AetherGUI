@@ -990,48 +990,55 @@ pub async fn start_extra_pipeline(
                     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
                 }
 
-                // 真实端到端穿透验证：必须穿过 WARP 隧道拿到 Cloudflare generate_204 的真实 HTTP 响应（最多等 3.5 秒）
-                let probe_ok = tokio::time::timeout(std::time::Duration::from_millis(3500), async {
-                    let mut s = TcpStream::connect(underlay).await.ok()?;
-                    s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
-                    let mut auth = [0u8; 2];
-                    s.read_exact(&mut auth).await.ok()?;
-                    if auth != [0x05, 0x00] {
-                        return None;
-                    }
-                    // CONNECT 1.1.1.1:80
-                    s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x00, 0x50])
-                        .await
-                        .ok()?;
-                    let mut rep = [0u8; 10];
-                    s.read_exact(&mut rep).await.ok()?;
-                    if rep[1] != 0x00 {
-                        return None;
-                    }
-                    // 发送真实 HTTP 请求，强制验证 WireGuard 加密通道双向收发已真实建立
-                  s.write_all(
-                        concat!(
-                            "GET /generate_204 HTTP/1.1\r\nHost: ",
-                            "cp.cloudflare",
-                            ".com\r\nConnection: close\r\n\r\n"
+                // 真实端到端穿透验证：允许冷启动 WARP 完成第 2 次 UDP 握手（约 5.5 秒），最多重试 3 次
+                let mut probe_ok = false;
+                for _attempt in 1..=3 {
+                    let ok = tokio::time::timeout(std::time::Duration::from_millis(4500), async {
+                        let mut s = TcpStream::connect(underlay).await.ok()?;
+                        s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
+                        let mut auth = [0u8; 2];
+                        s.read_exact(&mut auth).await.ok()?;
+                        if auth != [0x05, 0x00] {
+                            return None;
+                        }
+                        // CONNECT 1.1.1.1:80
+                        s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x00, 0x50])
+                            .await
+                            .ok()?;
+                        let mut rep = [0u8; 10];
+                        s.read_exact(&mut rep).await.ok()?;
+                        if rep[1] != 0x00 {
+                            return None;
+                        }
+                        s.write_all(
+                            concat!(
+                                "GET /generate_204 HTTP/1.1\r\nHost: ",
+                                "cp.cloudflare",
+                                ".com\r\nConnection: close\r\n\r\n"
+                            )
+                            .as_bytes(),
                         )
-                        .as_bytes(),
-                    )
-
                         .await
                         .ok()?;
-                    let mut http_head = [0u8; 15];
-                    s.read_exact(&mut http_head).await.ok()?;
-                    if http_head.starts_with(b"HTTP/1.") {
-                        Some(())
-                    } else {
-                        None
+                        let mut http_head = [0u8; 15];
+                        s.read_exact(&mut http_head).await.ok()?;
+                        if http_head.starts_with(b"HTTP/1.") {
+                            Some(())
+                        } else {
+                            None
+                        }
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+
+                    if ok {
+                        probe_ok = true;
+                        break;
                     }
-                })
-                .await
-                .ok()
-                .flatten()
-                .is_some();
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                }
 
                 if probe_ok {
                     append_pipeline_trace(
