@@ -3637,11 +3637,11 @@ async fn vpn_location(
             .build()
             .map_err(display_err)?;
         let lookup = tokio::time::timeout(
-            std::time::Duration::from_secs(12),
+            std::time::Duration::from_secs(8),
             lookup_vpn_location(&app, &state.process, generation, &client, &exit_ip),
         )
         .await
-        .map_err(|_| "Location lookup timed out after 12 seconds".to_string())??;
+        .map_err(|_| "Location lookup timed out after 8 seconds".to_string())??;
         if state.process.generation().await != generation
             || state.process.connection_state().await != "connected"
         {
