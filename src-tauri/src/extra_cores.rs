@@ -778,7 +778,7 @@ pub async fn generate_ovpn_config(
 
     #[cfg(windows)]
     {
-        processed.push_str("\nwindows-driver wintun\n");
+        processed.push_str("\nwindows-driver wintun\ndev-node AethonOvpn\n");
     }
 
     if let Some(socks_addr) = upstream_socks {
@@ -1055,9 +1055,94 @@ pub async fn start_extra_pipeline(
                 }
             }
 
+            // 若现有缓存节点均未握手通过，动态清理失效缓存并实时重新扫描一批最新可用端点
+            if !underlay_alive {
+                append_pipeline_trace(
+                    &data_dir,
+                    "[openvpn-warp] 当前缓存节点握手超时，正在实时重新扫描最新可用 WARP 端点...",
+                );
+                let _ = app.emit(
+                    "aether-log",
+                    "[openvpn-warp] 缓存节点响应超时，正在实时重新扫描可用端点...",
+                );
+                let _ = std::fs::remove_file(data_dir.join(".nodecache").join("firestepwd.json"));
+                if let Ok(fresh_node) =
+                    crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), false).await
+                {
+                    let new_cfg = generate_auto_warp_mihomo_config(
+                        &account,
+                        &fresh_node,
+                        false,
+                        &data_dir,
+                        underlay,
+                    )?;
+                    let _ = reqwest::Client::builder()
+                        .no_proxy()
+                        .timeout(std::time::Duration::from_secs(3))
+                        .build()
+                        .unwrap_or_default()
+                        .put(&format!("http://127.0.0.{}{}", "1:19090", "/configs?force=true"))
+                        .json(&serde_json::json!({ "path": new_cfg.to_string_lossy() }))
+                        .send()
+                        .await;
+                    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+
+                    for _attempt in 1..=2 {
+                        let ok = tokio::time::timeout(std::time::Duration::from_millis(4500), async {
+                            let mut s = TcpStream::connect(underlay).await.ok()?;
+                            s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
+                            let mut auth = [0u8; 2];
+                            s.read_exact(&mut auth).await.ok()?;
+                            if auth != [0x05, 0x00] {
+                                return None;
+                            }
+                            s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x00, 0x50])
+                                .await
+                                .ok()?;
+                            let mut rep = [0u8; 10];
+                            s.read_exact(&mut rep).await.ok()?;
+                            if rep[1] != 0x00 {
+                                return None;
+                            }
+                            s.write_all(
+                                concat!(
+                                    "GET /generate_204 HTTP/1.1\r\nHost: ",
+                                    "cp.cloudflare",
+                                    ".com\r\nConnection: close\r\n\r\n"
+                                )
+                                .as_bytes(),
+                            )
+                            .await
+                            .ok()?;
+                            let mut http_head = [0u8; 15];
+                            s.read_exact(&mut http_head).await.ok()?;
+                            if http_head.starts_with(b"HTTP/1.") {
+                                Some(())
+                            } else {
+                                None
+                            }
+                        })
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some();
+
+                        if ok {
+                            append_pipeline_trace(
+                                &data_dir,
+                                &format!("[openvpn-warp] 实时重扫节点握手与出海验证通过: {}", fresh_node.endpoint),
+                            );
+                            underlay_alive = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if !underlay_alive {
                 return Err("WARP 引导跳板候选节点均未能完成握手，请稍后重试扫描节点".into());
             }
+
             Some(underlay)
         } else {
             None
