@@ -414,26 +414,46 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         .build()
         .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
 
-    // 官方镜像 IP 直连（绕过主站对 WARP ASN 的拦截）+ 多个实时活跃 GitHub 同步镜像源
-    let mirrors = [
+    // 永久固定 URL 的实时同步镜像源（来自 hezhanleiok/gate 实战验证 + 官方每日镜像动态解析）
+    let mut mirrors = vec![
         format!(
             "https://raw.{}{}",
             "githubusercontent.com",
-            "/10ium/VpnGate-Scraper/main/vpngate.csv"
+            "/rainsstory/vpngate-mirror/main/api/iphone/index.html"
+        ),
+        format!(
+            "https://raw.{}{}",
+            "githubusercontent.com",
+            "/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv"
         ),
         format!(
             "https://cdn.{}{}",
             "jsdelivr.net",
-            "/gh/10ium/VpnGate-Scraper@main/vpngate.csv"
+            "/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv"
         ),
-        format!(
-            "https://raw.{}{}",
-            "githubusercontent.com",
-            "/yanagishima/vpngate-api/main/vpngate.csv"
-        ),
-        format!("http://{}{}", "219.100.37.247", "/api/iphone/"),
         format!("http://www.{}{}", "vpngate.net", "/api/iphone/"),
     ];
+
+    // 动态拉取当日最新的官方镜像站点列表（每天变化），自动拼出 http://镜像IP:端口/api/iphone/ 加入候选池
+    let daily_mirror_index = format!(
+        "https://raw.{}{}",
+        "githubusercontent.com",
+        "/kusrabyzarc/vpngate-daily-mirrors/main/mirrors.json"
+    );
+    if let Ok(resp) = client.get(&daily_mirror_index).send().await {
+        if let Ok(json_val) = resp.json::<serde_json::Value>().await {
+            if let Some(arr) = json_val.as_array() {
+                for item in arr.iter().take(4) {
+                    if let Some(base_url) = item.as_str().or_else(|| item.get("url").and_then(|u| u.as_str())) {
+                        let clean = base_url.trim_end_matches('/').trim_end_matches("/cn");
+                        if clean.starts_with("http") {
+                            mirrors.push(format!("{clean}/api/iphone/"));
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     let mut csv_text = String::new();
     let mut fetch_logs: Vec<String> = Vec::new();
