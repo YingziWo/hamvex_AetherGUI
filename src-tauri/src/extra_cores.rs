@@ -776,6 +776,11 @@ pub async fn generate_ovpn_config(
         processed.push_str(&format!("\nauth-user-pass \"{auth_escaped}\"\n"));
     }
 
+    #[cfg(windows)]
+    {
+        processed.push_str("\nwindows-driver wintun\n");
+    }
+
     if let Some(socks_addr) = upstream_socks {
         if let Some((ip, port)) = socks_addr.rsplit_once(':') {
             processed.push_str(&format!(
