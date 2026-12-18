@@ -440,7 +440,7 @@ pub async fn fetch_and_pick_vpngate_ovpn(
                         let line_cnt = text.lines().count();
                         let msg = format!("[vpngate-1] 源响应 status={status}, bytes={}, lines={line_cnt}", text.len());
                         append_pipeline_trace(data_dir, &msg);
-                        fetch_logs.push(msg);
+                        fetch_logs.push(msg.clone());
                         if status.is_success() && (text.contains("*vpn_servers") || line_cnt > 10) {
                             csv_text = text;
                             let _ = app.emit("aether-log", &msg);
