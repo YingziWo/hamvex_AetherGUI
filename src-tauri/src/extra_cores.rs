@@ -429,25 +429,44 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     ];
 
     let mut csv_text = String::new();
+    let mut fetch_logs: Vec<String> = Vec::new();
     for url in &mirrors {
-        if let Ok(resp) = client.get(url).send().await {
-            if resp.status().is_success() {
-                if let Ok(text) = resp.text().await {
-                    if text.contains("*vpn_servers") || text.lines().count() > 5 {
-                        csv_text = text;
-                        let _ = app.emit(
-                            "aether-log",
-                            format!("[vpngate] 成功从节点源获取列表 ({} 字节)", csv_text.len()),
-                        );
-                        break;
+        append_pipeline_trace(data_dir, &format!("[vpngate-1] 尝试请求源: {url}"));
+        match client.get(url).send().await {
+            Ok(resp) => {
+                let status = resp.status();
+                match resp.text().await {
+                    Ok(text) => {
+                        let line_cnt = text.lines().count();
+                        let msg = format!("[vpngate-1] 源响应 status={status}, bytes={}, lines={line_cnt}", text.len());
+                        append_pipeline_trace(data_dir, &msg);
+                        fetch_logs.push(msg);
+                        if status.is_success() && (text.contains("*vpn_servers") || line_cnt > 10) {
+                            csv_text = text;
+                            let _ = app.emit("aether-log", &msg);
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let msg = format!("[vpngate-1] 读取响应体失败 ({url}): {e}");
+                        append_pipeline_trace(data_dir, &msg);
+                        fetch_logs.push(msg);
                     }
                 }
+            }
+            Err(e) => {
+                let msg = format!("[vpngate-1] 请求源失败 ({url}): {e}");
+                append_pipeline_trace(data_dir, &msg);
+                fetch_logs.push(msg);
             }
         }
     }
 
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let mut total_parsed = 0usize;
+    let mut udp_skipped = 0usize;
     let mut candidates: Vec<(String, u16, String)> = Vec::new();
+
     for line in csv_text.lines() {
         if line.starts_with('*') || line.starts_with('#') || line.trim().is_empty() {
             continue;
@@ -467,8 +486,11 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         let Ok(ovpn_str) = String::from_utf8(decoded_bytes) else {
             continue;
         };
+        total_parsed += 1;
+
         // 若走前置 SOCKS5 引导隧道，OpenVPN 仅支持 TCP 协议节点（proto tcp / proto tcp-client）
         if proxy_socks.is_some() && !ovpn_str.contains("proto tcp") {
+            udp_skipped += 1;
             continue;
         }
         let mut port = 443u16;
@@ -482,10 +504,18 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             }
         }
         candidates.push((ip.to_string(), port, ovpn_str));
-        if candidates.len() >= 45 {
+        // 先筛出真正的 TCP 节点再计数，收满 50 个纯 TCP 候选节点
+        if candidates.len() >= 50 {
             break;
         }
     }
+
+    let parse_summary = format!(
+        "[vpngate-2] 解析完成: 总解码={total_parsed}, 跳过UDP={udp_skipped}, 有效TCP候选={}",
+        candidates.len()
+    );
+    append_pipeline_trace(data_dir, &parse_summary);
+    let _ = app.emit("aether-log", &parse_summary);
 
     // 若在线列表全失败或为空，读取本地 .nodecache/vpngate.json 缓存兜底
     if candidates.is_empty() {
@@ -493,20 +523,26 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&cached_raw) {
                 if let Some(ovpn) = val.get("ovpn").and_then(|v| v.as_str()) {
                     if !ovpn.trim().is_empty() {
+                        append_pipeline_trace(data_dir, "[vpngate-2] 在线列表为空，命中本地缓存 vpngate.json");
                         let _ = app.emit("aether-log", "[vpngate] 在线源不可用，已加载本地缓存节点");
                         return Ok(ovpn.to_string());
                     }
                 }
             }
         }
-        return Err("未能获取到可用的 VPN Gate TCP 公共节点，请稍后重试或手动粘贴 .ovpn 配置".into());
+        let detail = fetch_logs.join(" | ");
+        return Err(format!(
+            "未能获取到 VPN Gate TCP 节点 ({parse_summary})。诊断详情: {detail}"
+        ));
     }
 
-    // 借鉴 xehn 两阶段真实隧道验证：并发发起最多 45 个真实 TLS 握手探测，首个完成真实握手的节点立即胜出
-    let _ = app.emit(
-        "aether-log",
-        format!("[vpngate] 正在并发执行真实 TLS 隧道握手验证 ({} 个候选)...", candidates.len()),
+    // 借鉴 xehn 两阶段真实隧道验证：并发执行真实 TLS 握手探测，收集最多 5 个真活节点按延迟升序缓存
+    let probe_msg = format!(
+        "[vpngate-3] 正在并发执行真实 TLS 隧道握手验证 ({} 个 TCP 候选)...",
+        candidates.len()
     );
+    append_pipeline_trace(data_dir, &probe_msg);
+    let _ = app.emit("aether-log", &probe_msg);
 
     let mut set = tokio::task::JoinSet::new();
     let proxy_owned = proxy_socks.map(|s| s.to_string());
@@ -516,11 +552,11 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         set.spawn(async move {
             let start = std::time::Instant::now();
             let reachable = if let Some(ref socks) = p_clone {
-                probe_ovpn_tunnel_via_socks5(socks, &ip, port, 3500).await
+                probe_ovpn_tunnel_via_socks5(socks, &ip, port, 4000).await
             } else {
                 let target = format!("{ip}:{port}");
                 tokio::time::timeout(
-                    std::time::Duration::from_millis(2000),
+                    std::time::Duration::from_millis(2500),
                     TcpStream::connect(&target),
                 )
                 .await
@@ -535,33 +571,69 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         });
     }
 
-    let mut best: Option<(u64, String, u16, String)> = None;
+    let mut alive_nodes: Vec<(u64, String, u16, String)> = Vec::new();
     while let Some(res) = set.join_next().await {
-        if let Ok(Some((rtt, ip, port, ovpn_str))) = res {
-            // 首个完成真实 TLS 握手的节点即真活节点，立刻中止其余探测
-            set.abort_all();
-            best = Some((rtt, ip, port, ovpn_str));
-            break;
+        if let Ok(Some(item)) = res {
+            append_pipeline_trace(
+                data_dir,
+                &format!("[vpngate-3] TLS 握手真活: {}:{} ({}ms)", item.1, item.2, item.0),
+            );
+            alive_nodes.push(item);
+            if alive_nodes.len() >= 5 {
+                set.abort_all();
+                break;
+            }
         }
     }
 
-    let (rtt, best_ip, best_port, best_ovpn) = best
-        .ok_or_else(|| "VPN Gate 候选节点均无法连通，请稍后重试或手动粘贴 .ovpn 配置".to_string())?;
+    if alive_nodes.is_empty() {
+        append_pipeline_trace(data_dir, "[vpngate-3] 所有候选节点 TLS 握手均未通过");
+        return Err(
+            "VPN Gate 候选 TCP 节点真实 TLS 握手均超时，请检查 pipeline_trace.log 或手动粘贴 .ovpn 配置"
+                .to_string(),
+        );
+    }
 
+    // 按延迟从低到高升序排序并写入 .nodecache/vpngate.json
+    alive_nodes.sort_by_key(|(rtt, _, _, _)| *rtt);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+
+    let endpoints_json: Vec<serde_json::Value> = alive_nodes
+        .iter()
+        .map(|(rtt, ip, port, ovpn_str)| {
+            serde_json::json!({
+                "ip": ip,
+                "port": port,
+                "endpoint": format!("{ip}:{port}"),
+                "rtt_ms": rtt,
+                "protocol": "openvpn-tcp",
+                "discovered_at_ms": now_ms,
+                "ovpn": ovpn_str
+            })
+        })
+        .collect();
+
+    let (rtt, best_ip, best_port, best_ovpn) = alive_nodes[0].clone();
     let cache_json = serde_json::json!({
-        "ip": best_ip,
-        "port": best_port,
-        "rtt_ms": rtt,
-        "ovpn": best_ovpn
+        "version": 1,
+        "protocol_type": "vpngate",
+        "updated_at_ms": now_ms,
+        "ovpn": best_ovpn,
+        "endpoints": endpoints_json
     });
     let _ = std::fs::write(
         &cache_path,
         serde_json::to_string_pretty(&cache_json).unwrap_or_default(),
     );
-    let _ = app.emit(
-        "aether-log",
-        format!("[vpngate] 优选节点就绪: {best_ip}:{best_port} (延迟 {rtt}ms)"),
+    let ready_msg = format!(
+        "[vpngate-4] 优选节点就绪: {best_ip}:{best_port} (延迟 {rtt}ms，共缓存 {} 个真活节点)",
+        alive_nodes.len()
     );
+    append_pipeline_trace(data_dir, &ready_msg);
+    let _ = app.emit("aether-log", &ready_msg);
     Ok(best_ovpn)
 }
 
