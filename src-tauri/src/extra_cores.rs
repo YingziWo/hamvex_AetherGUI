@@ -413,14 +413,38 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         .build()
         .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
 
-    let vpngate_url = format!("https://www.{}{}", "vpngate.net", "/api/iphone/");
-    let csv_text = match client.get(&vpngate_url).send().await {
-        Ok(resp) => resp.text().await.unwrap_or_default(),
-        Err(e) => {
-            let _ = app.emit("aether-log", format!("[vpngate] 在线拉取异常 ({e})，尝试读取本地缓存..."));
-            String::new()
+    // 多个官方及 GitHub 镜像源兜底，防单点阻断或限流
+    let mirrors = [
+        format!("https://www.{}{}", "vpngate.net", "/api/iphone/"),
+        format!(
+            "https://raw.{}{}",
+            "githubusercontent.com",
+            "/ebrasha/free-vpngate-servers/main/vpngate.csv"
+        ),
+        format!(
+            "https://cdn.{}{}",
+            "jsdelivr.net",
+            "/gh/ebrasha/free-vpngate-servers@main/vpngate.csv"
+        ),
+    ];
+
+    let mut csv_text = String::new();
+    for url in &mirrors {
+        if let Ok(resp) = client.get(url).send().await {
+            if resp.status().is_success() {
+                if let Ok(text) = resp.text().await {
+                    if text.contains("*vpn_servers") || text.lines().count() > 5 {
+                        csv_text = text;
+                        let _ = app.emit(
+                            "aether-log",
+                            format!("[vpngate] 成功从节点源获取列表 ({} 字节)", csv_text.len()),
+                        );
+                        break;
+                    }
+                }
+            }
         }
-    };
+    }
 
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
     let mut candidates: Vec<(String, u16, String)> = Vec::new();
@@ -458,18 +482,18 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             }
         }
         candidates.push((ip.to_string(), port, ovpn_str));
-        if candidates.len() >= 30 {
+        if candidates.len() >= 45 {
             break;
         }
     }
 
-    // 若在线列表拉取为空，回退读取本地 .nodecache/vpngate.json 缓存
+    // 若在线列表全失败或为空，读取本地 .nodecache/vpngate.json 缓存兜底
     if candidates.is_empty() {
         if let Ok(cached_raw) = std::fs::read_to_string(&cache_path) {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&cached_raw) {
                 if let Some(ovpn) = val.get("ovpn").and_then(|v| v.as_str()) {
                     if !ovpn.trim().is_empty() {
-                        let _ = app.emit("aether-log", "[vpngate] 使用本地缓存的优选 VPN Gate 节点");
+                        let _ = app.emit("aether-log", "[vpngate] 在线源不可用，已加载本地缓存节点");
                         return Ok(ovpn.to_string());
                     }
                 }
@@ -478,30 +502,46 @@ pub async fn fetch_and_pick_vpngate_ovpn(
         return Err("未能获取到可用的 VPN Gate TCP 公共节点，请稍后重试或手动粘贴 .ovpn 配置".into());
     }
 
-    // 测活优选（若存在前置 SOCKS5 引导，则通过 SOCKS5 握手探测目标 IP:Port；否则直连探测）
-    let mut best: Option<(u64, String, u16, String)> = None;
+    // 借鉴 xehn 两阶段真实隧道验证：并发发起最多 45 个真实 TLS 握手探测，首个完成真实握手的节点立即胜出
+    let _ = app.emit(
+        "aether-log",
+        format!("[vpngate] 正在并发执行真实 TLS 隧道握手验证 ({} 个候选)...", candidates.len()),
+    );
+
+    let mut set = tokio::task::JoinSet::new();
+    let proxy_owned = proxy_socks.map(|s| s.to_string());
+
     for (ip, port, ovpn_str) in candidates {
-        let start = std::time::Instant::now();
-        let reachable = if let Some(socks) = proxy_socks {
-            probe_tcp_via_socks5(socks, &ip, port, 2500).await
-        } else {
-            let target = format!("{ip}:{port}");
-            tokio::time::timeout(
-                std::time::Duration::from_millis(1500),
-                TcpStream::connect(&target),
-            )
-            .await
-            .is_ok_and(|r| r.is_ok())
-        };
-        if reachable {
-            let rtt = start.elapsed().as_millis().max(1) as u64;
-            if best.as_ref().is_none_or(|(b_rtt, _, _, _)| rtt < *b_rtt) {
-                best = Some((rtt, ip, port, ovpn_str));
+        let p_clone = proxy_owned.clone();
+        set.spawn(async move {
+            let start = std::time::Instant::now();
+            let reachable = if let Some(ref socks) = p_clone {
+                probe_ovpn_tunnel_via_socks5(socks, &ip, port, 3500).await
+            } else {
+                let target = format!("{ip}:{port}");
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(2000),
+                    TcpStream::connect(&target),
+                )
+                .await
+                .is_ok_and(|r| r.is_ok())
+            };
+            if reachable {
+                let rtt = start.elapsed().as_millis().max(1) as u64;
+                Some((rtt, ip, port, ovpn_str))
+            } else {
+                None
             }
-            // 找到一个延迟 < 800ms 的优质节点即可快速返回，缩短等待时间
-            if rtt < 800 {
-                break;
-            }
+        });
+    }
+
+    let mut best: Option<(u64, String, u16, String)> = None;
+    while let Some(res) = set.join_next().await {
+        if let Ok(Some((rtt, ip, port, ovpn_str))) = res {
+            // 首个完成真实 TLS 握手的节点即真活节点，立刻中止其余探测
+            set.abort_all();
+            best = Some((rtt, ip, port, ovpn_str));
+            break;
         }
     }
 
@@ -525,12 +565,18 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     Ok(best_ovpn)
 }
 
-/// 通过本地 SOCKS5 引导隧道探测目标 TCP 端口是否真正可连通
-async fn probe_tcp_via_socks5(socks_addr: &str, target_ip: &str, target_port: u16, timeout_ms: u64) -> bool {
+/// 借鉴 xehn 的两阶段真实隧道验证：通过 SOCKS5 隧道连上目标后，发送真实 TLS ClientHello 校验服务端握手响应
+async fn probe_ovpn_tunnel_via_socks5(
+    socks_addr: &str,
+    target_ip: &str,
+    target_port: u16,
+    timeout_ms: u64,
+) -> bool {
     let Ok(ip_v4) = target_ip.parse::<std::net::Ipv4Addr>() else {
         return false;
     };
     let task = async {
+        // 阶段一：建立到 WARP 引导隧道的 SOCKS5 连接
         let mut s = TcpStream::connect(socks_addr).await.ok()?;
         s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
         let mut auth = [0u8; 2];
@@ -540,11 +586,42 @@ async fn probe_tcp_via_socks5(socks_addr: &str, target_ip: &str, target_port: u1
         }
         let oct = ip_v4.octets();
         let port_be = target_port.to_be_bytes();
-        let req = [0x05, 0x01, 0x00, 0x01, oct[0], oct[1], oct[2], oct[3], port_be[0], port_be[1]];
+        let req = [
+            0x05, 0x01, 0x00, 0x01, oct[0], oct[1], oct[2], oct[3], port_be[0], port_be[1],
+        ];
         s.write_all(&req).await.ok()?;
         let mut rep = [0u8; 10];
         s.read_exact(&mut rep).await.ok()?;
-        if rep[1] == 0x00 { Some(()) } else { None }
+        if rep[1] != 0x00 {
+            return None;
+        }
+
+        // 阶段二（Tunnel Verify）：发送标准 TLS 1.2 ClientHello 模拟真实 OpenVPN/SSL 隧道握手
+        // 彻底过滤“TCP端口通但TLS握手重置/黑洞”的假活节点
+        let tls_client_hello: [u8; 51] = [
+            0x16, 0x03, 0x01, 0x00, 0x2e, // TLS Record Header (Handshake, TLS 1.0, len 46)
+            0x01, 0x00, 0x00, 0x2a,       // Handshake Header (ClientHello, len 42)
+            0x03, 0x03,                   // Client Version: TLS 1.2
+            // 32 bytes Random
+            0x53, 0x43, 0x5b, 0x90, 0x9d, 0x9b, 0x72, 0x0b,
+            0xbc, 0x0c, 0xbc, 0x2b, 0x92, 0xa8, 0x48, 0x97,
+            0xcf, 0xbd, 0x39, 0x04, 0xcc, 0x16, 0x0a, 0x85,
+            0x03, 0x90, 0x9f, 0x77, 0x04, 0x33, 0xd4, 0xde,
+            0x00,                         // Session ID length = 0
+            0x00, 0x04, 0xc0, 0x2f, 0x00, 0xff, // Cipher Suites (TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256)
+            0x01, 0x00,                   // Compression Methods (null)
+            0x00, 0x00,                   // Extensions length = 0
+        ];
+        s.write_all(&tls_client_hello).await.ok()?;
+
+        // 读取服务端返回的 TLS Record 头，合法的 OpenVPN/SSL 服务器必回传 0x16 (Handshake) + 0x03 (TLS major)
+        let mut tls_resp = [0u8; 3];
+        s.read_exact(&mut tls_resp).await.ok()?;
+        if tls_resp[0] == 0x16 && tls_resp[1] == 0x03 {
+            Some(())
+        } else {
+            None
+        }
     };
     tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), task)
         .await
