@@ -901,21 +901,104 @@ pub async fn start_extra_pipeline(
             let underlay = "127.0.0.1:18193";
             let _ = app.emit(
                 "aether-log",
-                "[openvpn-warp] 正在启动 WARP 引导跳板以获取并承载 OpenVPN 节点...",
+                "[openvpn-warp] 正在启动 WARP 引导跳板并验证握手连通性...",
             );
             let first_node =
                 crate::node_scanner::scan_and_warm_cache(app.clone(), data_dir.clone(), false)
                     .await?;
             let account = crate::node_scanner::ensure_warp_account(&app, &data_dir).await?;
+
+            // 从 firestepwd.json 读取候选 WARP 节点列表（首选 first_node，其余按延迟顺序作为自动故障转移备用）
+            let mut warp_candidates = vec![first_node.clone()];
+            if let Ok(raw) = std::fs::read_to_string(data_dir.join(".nodecache").join("firestepwd.json")) {
+                if let Ok(store) = serde_json::from_str::<NodeCacheStore>(&raw) {
+                    for item in store.endpoints {
+                        if let Ok(n) = serde_json::from_value::<crate::node_scanner::CachedNode>(item) {
+                            if n.endpoint != first_node.endpoint {
+                                warp_candidates.push(n);
+                            }
+                        }
+                    }
+                }
+            }
+
             let mihomo_cfg = generate_auto_warp_mihomo_config(
                 &account,
-                &first_node,
+                &warp_candidates[0],
                 false,
                 &data_dir,
                 underlay,
             )?;
             spawn_mihomo(&app, &mihomo_cfg, &data_dir).await?;
             wait_port_open(underlay, 15).await?;
+
+            // 真实出站探活：确保 WARP 隧道已真正完成 WireGuard 握手并能访问外网，否则自动热切换下一个候选节点
+            let mut underlay_alive = false;
+            for (idx, cand) in warp_candidates.iter().take(6).enumerate() {
+                if idx > 0 {
+                    append_pipeline_trace(
+                        &data_dir,
+                        &format!("[openvpn-warp] 节点 {} 握手超时，自动切换第 {} 顺位 WARP 节点: {}", warp_candidates[idx - 1].endpoint, idx + 1, cand.endpoint),
+                    );
+                    let _ = app.emit(
+                        "aether-log",
+                        format!("[openvpn-warp] 自动切换备用 WARP 节点: {}", cand.endpoint),
+                    );
+                    let new_cfg = generate_auto_warp_mihomo_config(
+                        &account,
+                        cand,
+                        false,
+                        &data_dir,
+                        underlay,
+                    )?;
+                    // 调用 Mihomo RESTful API 热重载配置，无需重启进程
+                    let _ = reqwest::Client::builder()
+                        .no_proxy()
+                        .timeout(std::time::Duration::from_secs(3))
+                        .build()
+                        .unwrap_or_default()
+                        .put(&format!("http://127.0.0.{}{}", "1:19090", "/configs?force=true"))
+                        .json(&serde_json::json!({ "path": new_cfg.to_string_lossy() }))
+                        .send()
+                        .await;
+                    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+                }
+
+                // 通过 18193 探测 Cloudflare 1.1.1.1:443 是否真正能建立 TCP 出站连接（最多等 3.5 秒）
+                let probe_ok = tokio::time::timeout(std::time::Duration::from_millis(3500), async {
+                    let mut s = TcpStream::connect(underlay).await.ok()?;
+                    s.write_all(&[0x05, 0x01, 0x00]).await.ok()?;
+                    let mut auth = [0u8; 2];
+                    s.read_exact(&mut auth).await.ok()?;
+                    if auth != [0x05, 0x00] {
+                        return None;
+                    }
+                    // CONNECT 1.1.1.1:443
+                    s.write_all(&[0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0x01, 0xbb])
+                        .await
+                        .ok()?;
+                    let mut rep = [0u8; 10];
+                    s.read_exact(&mut rep).await.ok()?;
+                    if rep[1] == 0x00 { Some(()) } else { None }
+                })
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+
+                if probe_ok {
+                    append_pipeline_trace(
+                        &data_dir,
+                        &format!("[openvpn-warp] WARP 引导隧道握手与出海验证通过: {}", cand.endpoint),
+                    );
+                    underlay_alive = true;
+                    break;
+                }
+            }
+
+            if !underlay_alive {
+                return Err("WARP 引导跳板候选节点均未能完成握手，请稍后重试扫描节点".into());
+            }
             Some(underlay)
         } else {
             None
