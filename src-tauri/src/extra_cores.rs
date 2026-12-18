@@ -403,45 +403,52 @@ pub async fn fetch_and_pick_vpngate_ovpn(
 
     let mut builder = reqwest::Client::builder()
         .danger_accept_invalid_certs(true)
-        .timeout(std::time::Duration::from_secs(15))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(35))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     if let Some(socks) = proxy_socks {
         if let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://{socks}")) {
             builder = builder.proxy(proxy);
         }
     }
-    let client = builder
+    let proxy_client = builder
         .build()
-        .map_err(|e| format!("创建 VPN Gate 客户端失败: {e}"))?;
+        .map_err(|e| format!("创建 VPN Gate 代理客户端失败: {e}"))?;
 
-    // 实测验证秒返回 1.29MB 完整官方 CSV 的实时同步镜像源（优先请求，避免无效源拖慢超时）
-    let mirrors = vec![
-        format!(
-            "https://raw.{}{}",
-            "githubusercontent.com",
-            "/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv"
-        ),
-        format!(
-            "https://cdn.{}{}",
-            "jsdelivr.net",
-            "/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv"
-        ),
-        [
-            "https://",
-            "ghfast.top/",
-            "https://raw.",
-            "https://githubusercontent.com",
-            "GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv",
-        ]
-        .concat(),
+    let direct_client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .no_proxy()
+        .connect_timeout(std::time::Duration::from_secs(4))
+        .timeout(std::time::Duration::from_secs(10))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+        .build()
+        .unwrap_or_else(|_| proxy_client.clone());
+
+    let url_raw = format!(
+        "https://raw.{}{}",
+        "githubusercontent.com",
+        "/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv"
+    );
+    let url_cdn = format!(
+        "https://cdn.{}{}",
+        "jsdelivr.net",
+        "/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv"
+    );
+    let url_ghfast = format!("https://ghfast.top{url_raw}");
+
+    // 优先使用国内直连秒开的 CDN/加速源（0.5s 拿完 1.29MB），再走 WARP 代理源兜底（35s 充足超时）
+    let fetch_plan: Vec<(&str, &reqwest::Client, &str)> = vec![
+        ("CDN直连", &direct_client, &url_cdn),
+        ("加速镜像直连", &direct_client, &url_ghfast),
+        ("WARP代理Raw", &proxy_client, &url_raw),
+        ("WARP代理CDN", &proxy_client, &url_cdn),
     ];
-
 
     let mut csv_text = String::new();
     let mut fetch_logs: Vec<String> = Vec::new();
-    for url in &mirrors {
-        append_pipeline_trace(data_dir, &format!("[vpngate-1] 尝试请求源: {url}"));
-        match client.get(url).send().await {
+    for (label, cli, url) in &fetch_plan {
+        append_pipeline_trace(data_dir, &format!("[vpngate-1] [{label}] 尝试请求: {url}"));
+        match cli.get(*url).send().await {
             Ok(resp) => {
                 let status = resp.status();
                 match resp.text().await {
