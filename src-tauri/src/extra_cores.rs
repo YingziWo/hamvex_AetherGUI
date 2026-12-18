@@ -250,9 +250,11 @@ pub fn generate_auto_warp_mihomo_config(
     generated.push_str("  default-nameserver:\n");
     generated.push_str("    - 223.5.5.5\n");
     generated.push_str("    - 119.29.29.29\n");
+    let doh_cf = ["    - https://", "1.1.1.1/dns-query#GLOBAL\n"].concat();
+    let doh_gg = ["    - https://", "dns.google/dns-query#GLOBAL\n"].concat();
     generated.push_str("  nameserver:\n");
-    generated.push_str("    - udp://1.1.1.1:53#GLOBAL\n");
-    generated.push_str("    - udp://8.8.8.8:53#GLOBAL\n");
+    generated.push_str(&doh_cf);
+    generated.push_str(&doh_gg);
     generated.push_str("\n");
     generated.push_str("proxies:\n");
     generated.push_str("  - name: \"warp-auto\"\n");
@@ -268,6 +270,7 @@ pub fn generate_auto_warp_mihomo_config(
     ));
     generated.push_str("    mtu: 1280\n");
     generated.push_str("    udp: true\n");
+    generated.push_str("    persistent-keepalive: 15\n");
 
     if use_amnezia_obfs {
         generated.push_str("    amnezia-option:\n");
@@ -1591,7 +1594,7 @@ async fn start_bound_socks5_server(
 
                 let Some(remote_addr) = resolve_via_ovpn_dns(&target, outbound_ip).await else {
                     return;
-                };;
+                };
                 let Ok(socket) = bind_socket_to_ovpn_interface(outbound_ip) else {
                     return;
                 };
