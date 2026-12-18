@@ -560,10 +560,17 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     append_pipeline_trace(data_dir, &probe_msg);
     let _ = app.emit("aether-log", &probe_msg);
 
+    // 优先把标准常用端口 (443 / 995 / 1194) 排在前面，并截取前 18 个高质量候选，避免过多并发触发免费 WARP 限流
+    candidates.sort_by_key(|(_, port, _)| match *port {
+        443 => 0,
+        995 | 1194 => 1,
+        _ => 2,
+    });
+    candidates.truncate(18);
+
     let mut set = tokio::task::JoinSet::new();
     let proxy_owned = proxy_socks.map(|s| s.to_string());
-    // 限制最大 10 并发探测，避免瞬间 50 并发导致免费 WARP 引导隧道触发限流丢包
-    let sem = Arc::new(tokio::sync::Semaphore::new(10));
+    let sem = Arc::new(tokio::sync::Semaphore::new(6));
 
     for (ip, port, ovpn_str) in candidates {
         let p_clone = proxy_owned.clone();
@@ -1248,14 +1255,40 @@ pub async fn spawn_openvpn_with_socks_bridge(
     let bin = resolve_openvpn_binary(app)?;
     let bin_dir = bin.parent().unwrap_or_else(|| Path::new("."));
 
+    // 确保 openvpn.exe 所在目录存在 wintun.dll（从主程序目录或 routing 目录自动拷贝），以启用免驱动 Wintun
+    #[cfg(windows)]
+    {
+        let target_wintun = bin_dir.join("wintun.dll");
+        if !target_wintun.exists() {
+            if let Ok(exe_path) = std::env::current_exe() {
+                if let Some(exe_dir) = exe_path.parent() {
+                    let sources = [
+                        exe_dir.join("wintun.dll"),
+                        exe_dir.join("binaries").join("wintun.dll"),
+                        exe_dir.join("routing").join("wintun.dll"),
+                    ];
+                    if let Some(src) = sources.into_iter().find(|p| p.is_file()) {
+                        let _ = std::fs::copy(src, &target_wintun);
+                    }
+                }
+            }
+        }
+    }
+
     let mut cmd = Command::new(&bin);
-    cmd.args([
-        "--config",
-        &ovpn_path.to_string_lossy(),
-        "--route-nopull",
-        "--verb",
-        "3",
-    ])
+    let mut ovpn_args = vec![
+        "--config".to_string(),
+        ovpn_path.to_string_lossy().to_string(),
+        "--route-nopull".to_string(),
+        "--verb".to_string(),
+        "3".to_string(),
+    ];
+    #[cfg(windows)]
+    if bin_dir.join("wintun.dll").is_file() {
+        ovpn_args.push("--windows-driver".to_string());
+        ovpn_args.push("wintun".to_string());
+    }
+    cmd.args(&ovpn_args)
     .current_dir(bin_dir)
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
