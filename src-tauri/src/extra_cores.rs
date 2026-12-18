@@ -479,8 +479,8 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
     let mut total_parsed = 0usize;
     let mut udp_skipped = 0usize;
-    // (ip, port, country_short, ovpn_str)
-    let mut candidates: Vec<(String, u16, String, String)> = Vec::new();
+    // (ip, port, country_short, score, ovpn_str)
+    let mut candidates: Vec<(String, u16, String, u64, String)> = Vec::new();
 
     for line in csv_text.lines() {
         if line.starts_with('*') || line.starts_with('#') || line.trim().is_empty() {
@@ -491,9 +491,15 @@ pub async fn fetch_and_pick_vpngate_ovpn(
             continue;
         }
         let ip = cols[1].trim();
+        let score: u64 = cols[2].trim().parse().unwrap_or(0);
         let country_short = cols[6].trim().to_uppercase();
+        let sessions: u64 = cols[7].trim().parse().unwrap_or(0);
         let b64_cfg = cols[14].trim();
         if ip.parse::<std::net::Ipv4Addr>().is_err() || b64_cfg.is_empty() {
+            continue;
+        }
+        // 过滤掉满载拥挤节点（sessions >= 150 容易导致 PUSH_REQUEST 62秒排队无响应）
+        if sessions >= 150 {
             continue;
         }
         let Ok(decoded_bytes) = B64.decode(b64_cfg) else {
@@ -519,7 +525,7 @@ pub async fn fetch_and_pick_vpngate_ovpn(
                 }
             }
         }
-        candidates.push((ip.to_string(), port, country_short, ovpn_str));
+        candidates.push((ip.to_string(), port, country_short, score, ovpn_str));
         if candidates.len() >= 60 {
             break;
         }
@@ -558,23 +564,15 @@ pub async fn fetch_and_pick_vpngate_ovpn(
     append_pipeline_trace(data_dir, &probe_msg);
     let _ = app.emit("aether-log", &probe_msg);
 
-    // 优先选择高在线率的骨干中继集群 (219.100.37.*) 及 443 标准端口，其次按常见端口排序
-    candidates.sort_by_key(|(ip, port, _, _)| {
-        let is_backbone = if ip.starts_with("219.100.37.") { 0 } else { 1 };
-        let port_rank = match *port {
-            443 => 0,
-            995 | 1194 => 1,
-            _ => 2,
-        };
-        (is_backbone, port_rank)
-    });
+    // 按评分（score 降序）排序，取前 24 个高质量低负载节点并发验证
+    candidates.sort_by(|a, b| b.3.cmp(&a.3));
     candidates.truncate(24);
 
     let mut set = tokio::task::JoinSet::new();
     let proxy_owned = proxy_socks.map(|s| s.to_string());
     let sem = Arc::new(tokio::sync::Semaphore::new(6));
 
-    for (ip, port, country, ovpn_str) in candidates {
+    for (ip, port, country, _score, ovpn_str) in candidates {
         let p_clone = proxy_owned.clone();
         let permit_sem = sem.clone();
         set.spawn(async move {
@@ -754,17 +752,28 @@ pub async fn generate_ovpn_config(
         .map_err(|e| format!("无法创建 OpenVPN 运行目录: {e}"))?;
     let ovpn_path = ovpn_dir.join("client.ovpn");
 
+    // 写入 VPN Gate 官方通用认证凭据 (vpn / vpn)，彻底消除 SoftEther 节点返回 AUTH_FAILED
+    let auth_path = ovpn_dir.join("vpngate_auth.txt");
+    let _ = std::fs::write(&auth_path, "vpn\nvpn\n");
+
     let mut processed = String::new();
     for line in raw_ovpn.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with("socks-proxy ")
             || trimmed.starts_with("socks-proxy-retry")
             || trimmed.starts_with("block-outside-dns")
+            || trimmed == "auth-user-pass"
+            || trimmed == "#auth-user-pass"
         {
             continue;
         }
         processed.push_str(line);
         processed.push('\n');
+    }
+
+    if settings.ovpn_config.trim().is_empty() {
+        let auth_escaped = auth_path.to_string_lossy().replace('\\', "/");
+        processed.push_str(&format!("\nauth-user-pass \"{auth_escaped}\"\n"));
     }
 
     if let Some(socks_addr) = upstream_socks {
@@ -1280,7 +1289,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
     let bin = resolve_openvpn_binary(app)?;
     let bin_dir = bin.parent().unwrap_or_else(|| Path::new("."));
 
-    // 自动准备 Windows 虚拟网卡适配器（优先拷贝 wintun.dll；若无则调用 openvpn 同目录下的 tapctl.exe 创建适配器）
+    // 自动准备 Windows Wintun 虚拟网卡适配器（指定 --hwid wintun 创建适配器，解决 no TAP-Windows, Wintun 报错）
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1301,7 +1310,6 @@ pub async fn spawn_openvpn_with_socks_bridge(
         }
         let tapctl = bin_dir.join("tapctl.exe");
         if tapctl.is_file() {
-            // 检查是否已有可用适配器，若没有则调用 tapctl.exe 自动创建
             let list_out = std::process::Command::new(&tapctl)
                 .args(["list"])
                 .current_dir(bin_dir)
@@ -1312,7 +1320,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
                 .unwrap_or(false);
             if !has_adapter {
                 let _ = std::process::Command::new(&tapctl)
-                    .args(["create", "--name", "AethonOvpn"])
+                    .args(["create", "--hwid", "wintun", "--name", "AethonOvpn"])
                     .current_dir(bin_dir)
                     .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
                     .output();
@@ -1329,7 +1337,7 @@ pub async fn spawn_openvpn_with_socks_bridge(
         "3".to_string(),
     ];
     #[cfg(windows)]
-    if bin_dir.join("wintun.dll").is_file() {
+    {
         ovpn_args.push("--windows-driver".to_string());
         ovpn_args.push("wintun".to_string());
     }
