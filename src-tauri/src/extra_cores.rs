@@ -562,13 +562,19 @@ pub async fn fetch_and_pick_vpngate_ovpn(
 
     let mut set = tokio::task::JoinSet::new();
     let proxy_owned = proxy_socks.map(|s| s.to_string());
+    // 限制最大 10 并发探测，避免瞬间 50 并发导致免费 WARP 引导隧道触发限流丢包
+    let sem = Arc::new(tokio::sync::Semaphore::new(10));
 
     for (ip, port, ovpn_str) in candidates {
         let p_clone = proxy_owned.clone();
+        let permit_sem = sem.clone();
         set.spawn(async move {
+            let Ok(_permit) = permit_sem.acquire().await else {
+                return None;
+            };
             let start = std::time::Instant::now();
             let reachable = if let Some(ref socks) = p_clone {
-                probe_ovpn_tunnel_via_socks5(socks, &ip, port, 4000).await
+                probe_ovpn_tunnel_via_socks5(socks, &ip, port, 6000).await
             } else {
                 let target = format!("{ip}:{port}");
                 tokio::time::timeout(
@@ -1265,6 +1271,11 @@ pub async fn spawn_openvpn_with_socks_bridge(
     let tun_ip = Arc::new(Mutex::new(None::<std::net::Ipv4Addr>));
     let tun_ip_reader = tun_ip.clone();
     let app_log = app.clone();
+    let trace_dir = ovpn_path
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.to_path_buf());
+    let trace_dir_out = trace_dir.clone();
 
     if let Some(stdout) = child.stdout.take() {
         tokio::spawn(async move {
@@ -1273,12 +1284,16 @@ pub async fn spawn_openvpn_with_socks_bridge(
                 if let Some(ip) = extract_ovpn_tun_ip(&line) {
                     *tun_ip_reader.lock().await = Some(ip);
                 }
-                let _ = app_log.emit("aether-log", format!("[openvpn] {line}"));
+                let formatted = format!("[openvpn] {line}");
+                let _ = app_log.emit("aether-log", &formatted);
+                if let Some(ref dir) = trace_dir_out {
+                    append_pipeline_trace(dir, &formatted);
+                }
             }
         });
     }
     if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "[openvpn]", None);
+        pipe_logs(app.clone(), stderr, "[openvpn-err]", trace_dir);
     }
     extra_children().lock().await.push(child);
 
