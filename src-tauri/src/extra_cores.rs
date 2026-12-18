@@ -540,6 +540,38 @@ pub async fn start_extra_pipeline(
      let _ = ensure_nodecache_files(&app, &data_dir)?;
     let proto = settings.protocol.as_str();
 
+    // 0. OpenVPN 核心专属单层直连模式（含 oVPN Core 下的 Smart Connect / openvpn / vpngate / proton）
+    if (settings.core_engine == "openvpn" && proto == "smart")
+        || matches!(proto, "openvpn" | "vpngate" | "proton-guest" | "proton-user")
+    {
+        append_pipeline_trace(
+            &data_dir,
+            &format!(
+                "[HOP-1 OpenVPN 启动] engine={}, proto={}, mode={}, socks={}",
+                settings.core_engine, proto, settings.connection_mode, settings.socks_address
+            ),
+        );
+        let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, None)?;
+        spawn_openvpn_with_socks_bridge(
+            &app,
+            &ovpn_cfg,
+            &settings.socks_address,
+            crate::protocol::PUBLIC_HTTP,
+        )
+        .await?;
+        wait_port_open(&settings.socks_address, 60).await?;
+        wait_port_open(crate::protocol::PUBLIC_HTTP, 60).await?;
+        append_pipeline_trace(
+            &data_dir,
+            &format!(
+                "[HOP-1 OpenVPN 端口就绪] SOCKS5={} 与 HTTP={} 均已监听成功",
+                settings.socks_address,
+                crate::protocol::PUBLIC_HTTP
+            ),
+        );
+        return Ok(generation);
+    }
+
     // 1. 直连单层模式（smart / mihomo / awg / wg / masque）
     if matches!(proto, "smart" | "mihomo" | "awg" | "wg" | "masque") {
         append_pipeline_trace(
@@ -649,18 +681,6 @@ pub async fn start_extra_pipeline(
         .await?;
         wait_port_open(crate::protocol::OPENVPN_SOCKS, 60).await?;
         spawn_tcp_port_bridge(&settings.socks_address, crate::protocol::OPENVPN_SOCKS).await?;
-        return Ok(generation);
-    }
-
-    if matches!(proto, "openvpn" | "vpngate" | "proton-guest" | "proton-user") {
-        let ovpn_cfg = generate_ovpn_config(&settings, &data_dir, None)?;
-        spawn_openvpn_with_socks_bridge(
-            &app,
-            &ovpn_cfg,
-            &settings.socks_address,
-            crate::protocol::PUBLIC_HTTP,
-        )
-        .await?;
         return Ok(generation);
     }
 
@@ -923,18 +943,9 @@ async fn start_bound_socks5_server(
                 let Some(remote_addr) = addrs.find(|a| a.is_ipv4()) else {
                     return;
                 };
-                let Ok(socket) = tokio::net::TcpSocket::new_v4() else {
+                let Ok(socket) = bind_socket_to_ovpn_interface(outbound_ip) else {
                     return;
                 };
-                if socket
-                    .bind(std::net::SocketAddr::new(
-                        std::net::IpAddr::V4(outbound_ip),
-                        0,
-                    ))
-                    .is_err()
-                {
-                    return;
-                }
                 let Ok(mut remote) = socket.connect(remote_addr).await else {
                     let fail_reply = [5u8, 4, 0, 1, 0, 0, 0, 0, 0, 0];
                     let _ = client.write_all(&fail_reply).await;
@@ -944,7 +955,10 @@ async fn start_bound_socks5_server(
                 if client.write_all(&ok_reply).await.is_err() {
                     return;
                 }
-                let _ = tokio::io::copy_bidirectional(&mut client, &mut remote).await;
+                if let Ok((tx, rx)) = tokio::io::copy_bidirectional(&mut client, &mut remote).await {
+                    EXTRA_TX_BYTES.fetch_add(tx, Ordering::Relaxed);
+                    EXTRA_RX_BYTES.fetch_add(rx, Ordering::Relaxed);
+                }
             });
         }
     })
@@ -1162,10 +1176,9 @@ async fn start_bound_http_server(
                 if method.eq_ignore_ascii_case("CONNECT") {
                     let Ok(mut addrs) = tokio::net::lookup_host(target).await else { return; };
                     let Some(remote_addr) = addrs.find(|a| a.is_ipv4()) else { return; };
-                    let Ok(socket) = tokio::net::TcpSocket::new_v4() else { return; };
-                    if socket.bind(std::net::SocketAddr::new(std::net::IpAddr::V4(outbound_ip), 0)).is_err() {
+                    let Ok(socket) = bind_socket_to_ovpn_interface(outbound_ip) else {
                         return;
-                    }
+                    };
                     let Ok(mut remote) = socket.connect(remote_addr).await else {
                         let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
                         return;
@@ -1181,10 +1194,49 @@ async fn start_bound_http_server(
             });
         }
     })
-    .abort_handle();
+   .abort_handle();
     extra_tasks().lock().await.push(handle);
     Ok(())
 }
+
+fn bind_socket_to_ovpn_interface(
+    outbound_ip: std::net::Ipv4Addr,
+) -> Result<tokio::net::TcpSocket, ()> {
+    let socket = tokio::net::TcpSocket::new_v4().map_err(|_| ())?;
+    socket
+        .bind(std::net::SocketAddr::new(
+            std::net::IpAddr::V4(outbound_ip),
+            0,
+        ))
+        .map_err(|_| ())?;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::NetworkManagement::IpHelper::GetBestInterface;
+        #[link(name = "ws2_32")]
+        extern "system" {
+            fn setsockopt(s: usize, level: i32, optname: i32, optval: *const u8, optlen: i32) -> i32;
+        }
+        let mut if_index = 0u32;
+        let ip_u32 = u32::from_ne_bytes(outbound_ip.octets());
+        if unsafe { GetBestInterface(ip_u32, &mut if_index) } == 0 && if_index != 0 {
+            let if_index_be = if_index.to_be();
+            unsafe {
+                setsockopt(
+                    socket.as_raw_socket() as usize,
+                    0,
+                    31,
+                    (&if_index_be as *const u32).cast(),
+                    4,
+                );
+            }
+        }
+    }
+
+    Ok(socket)
+}
+
 pub fn set_windows_system_proxy(enable: bool, proxy_server: &str) {
     #[cfg(windows)]
     {
