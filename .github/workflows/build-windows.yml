@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 5  # 新增这一行，确保能获取到最近5条 git log ，没有这行的话默认值fetch-depth: 1，只会拉取1条的actions提交记录，0 是全部提交记录，5 是配合下面需要近5次的提交记录
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -115,6 +116,13 @@ jobs:
           New-Item -ItemType Directory -Force release | Out-Null
           New-Item -ItemType Directory -Force portable | Out-Null
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+
+          # --- 新增：获取构建时间与 Git 提交信息，不然下面的函数buildTime、fullSha、shortSha的值为空 ---
+          $buildTime = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'")
+          $fullSha = "${{ github.sha }}"
+          $shortSha = $fullSha.Substring(0, 7)
+          $recentCommits = git log -n 5 --pretty=format:"%h - %s (%an, %ad)" --date=short
+          # ---------------------------------------------------------------------------------------
 
           Copy-Item src-tauri/target/release/aether-gui.exe "portable/Aethon.exe"
           Copy-Item src-tauri/binaries/aether-x86_64-pc-windows-msvc.exe portable/aether.exe
