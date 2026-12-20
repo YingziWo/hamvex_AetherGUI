@@ -129,16 +129,29 @@ jobs:
           }
           Copy-Item LICENSE,NOTICE.md,TRADEMARK.md,third-party/xray-LICENSE.txt,third-party/wintun-LICENSE.txt portable/
 
-          if ('${{ steps.signing.outputs.available }}' -eq 'true' -and -not [string]::IsNullOrWhiteSpace($env:AETHON_SIGN_SCRIPT) -and (Test-Path -LiteralPath $env:AETHON_SIGN_SCRIPT)) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $env:AETHON_SIGN_SCRIPT "portable/Aethon.exe"
-            if ($LASTEXITCODE -ne 0) { throw 'Signing Windows portable executable failed.' }
-          }
+          # 1. 生成版本“身份证”文件
+          @"
+          ========================================
+          Aethon VPN 构建信息 (Build Info)
+          ========================================
+          版本号 (Version) : v$version
+          构建序号 (Build) : #${{ github.run_number }}
+          触发分支/标签    : ${{ github.ref_name }}
+          触发方式 (Event) : ${{ github.event_name }}
+          构建时间 (UTC)   : $buildTime
+          完整 Commit SHA  : $fullSha
+          对应源码压缩包   : source-${shortSha}.zip
 
-          # 新增：使用 git archive 导出当前构建版本的纯净源代码并放入 portable 目录
-          git archive --format=zip --output="portable/source-code-v${version}.zip" HEAD          
+          最近 5 次提交记录 (Recent Commits):
+          ----------------------------------------
+          $($recentCommits -join "`n")
+          "@ | Set-Content -Path "portable/build-info.txt" -Encoding UTF8
 
-          # 后续恢复 MSI/NSIS 安装包时可在此处取消注释并补充打包逻辑
-          Compress-Archive -Path portable/* -DestinationPath "release/Aethon-VPN-v${version}-Windows-x64-portable.zip" -Force
+          # 2. 导出当前构建对应的纯净仓库源码
+          git archive --format=zip --output="portable/source-${shortSha}.zip" HEAD
+
+          # 3. 打包全部内容
+          Compress-Archive -Path portable/* -DestinationPath "release/Aethon-VPN-v${version}-build${{ github.run_number }}-${shortSha}-Windows-x64-portable.zip" -Force
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
