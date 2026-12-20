@@ -134,6 +134,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Signing Windows portable executable failed.' }
           }
 
+          # 新增：使用 git archive 导出当前构建版本的纯净源代码并放入 portable 目录
+          git archive --format=zip --output="portable/source-code-v${version}.zip" HEAD          
+
           # 后续恢复 MSI/NSIS 安装包时可在此处取消注释并补充打包逻辑
           Compress-Archive -Path portable/* -DestinationPath "release/Aethon-VPN-v${version}-Windows-x64-portable.zip" -Force
 
